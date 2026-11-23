@@ -1,6 +1,7 @@
 package io.eventdriven.campaign.application.bridge;
 
 import io.eventdriven.campaign.config.CampaignRole;
+import io.eventdriven.campaign.application.event.AcceptLatency;
 import io.eventdriven.campaign.application.event.ParticipationEvent;
 import io.eventdriven.campaign.application.service.RedisStockService;
 import io.eventdriven.campaign.config.KafkaConfig;
@@ -48,6 +49,7 @@ public class ParticipationBridge {
     private final Timer drainTimer;
     private final Timer kafkaSendTimer;
     private final Timer kafkaConfirmTimer;
+    private final Timer acceptToPublishTimer;
     private final Map<Long, Counter> publishedCounters = new ConcurrentHashMap<>();
     private final BridgeAckDispatcher ackDispatcher;
     private final Counter claimSkippedAckBacklog;
@@ -120,6 +122,8 @@ public class ParticipationBridge {
         this.kafkaConfirmTimer = Timer.builder("bridge.kafka.confirm.duration")
                 .description("Time from send start to success/failure callback; not DB confirmation or Redis ACK")
                 .register(meterRegistry);
+        this.acceptToPublishTimer = AcceptLatency.timer(meterRegistry, AcceptLatency.ACCEPT_TO_PUBLISH,
+                "Time from API Redis acceptance to Kafka publish success; includes Redis queue wait");
         this.ackDispatcher = new BridgeAckDispatcher(bridgeQueueService, ackExecutor, ACK_DRAINERS, meterRegistry);
         this.claimSkippedAckBacklog = meterRegistry.counter("bridge.claim.skipped", "reason", "ack_backlog");
     }
@@ -243,7 +247,9 @@ public class ParticipationBridge {
     private void publishAsync(BridgeQueueService.Claim claim) {
         Long campaignId = claim.campaignId();
         String message = claim.message();
-        String partitionKey = extractUserIdKey(message, campaignId);
+        ParticipationEvent event = parseEvent(message, campaignId);
+        String partitionKey = event != null ? String.valueOf(event.getUserId()) : String.valueOf(campaignId);
+        Long acceptedAt = event != null ? event.getAcceptedAt() : null;
         try {
             Timer.Sample confirmation = Timer.start(meterRegistry);
             CompletableFuture<SendResult<String, String>> send;
@@ -259,6 +265,8 @@ public class ParticipationBridge {
                             log.warn("Kafka publish failed; claim retained for retry. campaignId={}", campaignId, ex);
                             return;
                         }
+
+                        AcceptLatency.record(acceptToPublishTimer, acceptedAt, System.currentTimeMillis());
 
                         // Kafka 성공과 Redis claim ACK는 별개다. ACK 실행기가 거부해도 발행 성공은 기록한다.
                         publishedCounters.computeIfAbsent(campaignId, id ->
@@ -282,13 +290,17 @@ public class ParticipationBridge {
         }
     }
 
-    private String extractUserIdKey(String message, Long campaignId) {
+    /** 파티션 키(userId)와 접수 시각을 읽는다. 읽지 못하면 null이고 campaignId를 키로 쓴다. */
+    private ParticipationEvent parseEvent(String message, Long campaignId) {
         try {
             ParticipationEvent event = jsonMapper.readValue(message, ParticipationEvent.class);
-            return String.valueOf(event.getUserId());
+            if (event == null) {
+                log.warn("Failed to extract userId partition key. campaignId={}", campaignId);
+            }
+            return event;
         } catch (Exception e) {
             log.warn("Failed to extract userId partition key. campaignId={}", campaignId, e);
-            return String.valueOf(campaignId);
+            return null;
         }
     }
 }

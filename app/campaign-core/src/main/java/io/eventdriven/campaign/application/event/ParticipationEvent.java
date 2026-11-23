@@ -4,6 +4,8 @@ public class ParticipationEvent {
     private Long campaignId;
     private Long userId;
     private Long sequence; // v3 — Redis DECR 시점 확정된 선착순 번호 (historyId 대체)
+    // API가 Redis에 접수한 시각(epoch ms). 배포 전 Queue 메시지와 DLQ 재처리 메시지에는 없다(null).
+    private Long acceptedAt;
 
     // Kafka 메타데이터 (Consumer에서 설정)
     private Long kafkaOffset;
@@ -30,6 +32,14 @@ public class ParticipationEvent {
 
     public void setSequence(Long sequence) {
         this.sequence = sequence;
+    }
+
+    public Long getAcceptedAt() {
+        return acceptedAt;
+    }
+
+    public void setAcceptedAt(Long acceptedAt) {
+        this.acceptedAt = acceptedAt;
     }
 
     public Long getCampaignId() {
