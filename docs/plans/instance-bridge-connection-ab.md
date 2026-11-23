@@ -70,7 +70,8 @@
 | Redis SLOWLOG 건수·시각 | 캠페인 primary | Q1. :00 집중 여부 |
 | **접수→발행 p50·p99** | `participation_accept_to_publish_latency` | Q2. Queue 대기 |
 | **접수→DB p50·p99** | `participation_accept_to_db_latency` | Q2·Q3. 사용자 관점 반영 지연 |
-| Bridge claim 호출 시간 p50·p95 | `bridge` claim 타이머 | Q2. 연결 대기 |
+| Bridge Redis 호출 평균, 10ms·50ms 초과 비율 (claim·ack·reclaim) | `bridge_redis_duration_seconds`. SLO 버킷(1·5·10·50·100ms·1s)뿐이라 백분위 대신 평균·초과 비율 | Q2. 연결 대기 |
+| Consumer 배치 재시도·데드락 수 | `consumer_batch_retried_total{reason="db_failure"}`, 앱 로그 `Deadlock found` | 로컬 검증에서 정상 흐름 데드락 관측([로컬 검증](../reports/2026-11-23-ab-local-validation.md)). AWS RDS에서도 나는지 확인 |
 | Queue 최대, in-flight, Kafka lag | Redis·Prometheus | 적체 |
 | k6 p95·p99, `dropped_iterations` | k6 요약 | API 지연, 유효 회차 판정 |
 | 202 = 발행 = DB, 5xx, reclaim, ACK 거부, DLQ | 하네스 판정 | 정합성 |
@@ -96,7 +97,7 @@
 
 | 항목 | 기준 |
 | --- | --- |
-| 개선 | 접수→발행 p99 중앙값이 20% 이상 낮고, 비교 칸 유효 회차 최저값보다도 낮음. **그리고** W2 Queue 최대가 20% 이상 낮음 |
+| 개선 | 접수→발행 p99 중앙값이 20% 이상 낮고, 비교 칸 유효 회차 최저값보다도 낮음. **그리고** W2 Queue 최대가 20% 이상 낮음. Bridge Redis claim 평균은 원인 확인용 참고 지표 |
 | 악화 없음 | k6 p95 증가 5% 이내, 앱 CPU 증가 5%p 이내 |
 | 그 사이 | `INCONCLUSIVE` |
 
@@ -137,7 +138,7 @@ N5(리밸런스 방식·graceful shutdown)를 **구현하기 전에** 현재 상
 | L5 | N2 동작 | 전용 연결 켬/끔 각각 로컬 30만 건 | 정합성 동일, Bridge가 전용 연결을 쓰는지(연결 수·클라이언트 이름) 확인 |
 | L6 | N2 failover | 로컬 Redis Cluster에서 primary 정지 | Bridge가 토폴로지 갱신 후 재개, 유실 0 |
 
-L1~L6을 모두 통과해야 AWS 이미지를 만든다.
+L1~L6을 모두 통과해야 AWS 이미지를 만든다. **2026-11-23 로컬에서 모두 통과**했다([로컬 검증 보고서](../reports/2026-11-23-ab-local-validation.md)).
 
 ## 6. 장애 시나리오 (AWS, 변경이 영향을 주는 것만)
 
