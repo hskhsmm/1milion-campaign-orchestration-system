@@ -35,6 +35,8 @@
       SLACK_WEBHOOK_URL: "/batch-kafka/prod/SLACK_WEBHOOK_URL"
       # 선택. 없으면 application.yml 기본값 1(단건 claim). 1~50 밖이면 앱 기동 실패.
       BRIDGE_CLAIM_BATCH_SIZE: "/batch-kafka/prod/BRIDGE_CLAIM_BATCH_SIZE"
+      # 선택. 없으면 false. true면 Consumer INSERT만 READ COMMITTED (RDS binlog_format이 STATEMENT가 아닐 때만).
+      CONSUMER_INSERT_READ_COMMITTED: "/batch-kafka/prod/CONSUMER_INSERT_READ_COMMITTED"
     deploy_required_env_keys:
       - SPRING_DATASOURCE_URL
       - SPRING_DATASOURCE_USERNAME
