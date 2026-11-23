@@ -19,6 +19,7 @@ import java.util.concurrent.Executor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** Spring이 설정값을 받는 생성자를 고르고, 잘못된 bridge.claim-batch-size에서 기동이 실패하는지 확인한다. */
 class ParticipationBridgeConfigBindingTest {
@@ -26,6 +27,11 @@ class ParticipationBridgeConfigBindingTest {
     @SuppressWarnings("unchecked")
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withBean(RedisTemplate.class, () -> mock(RedisTemplate.class))
+            .withBean(BridgeRedisConnection.class, () -> {
+                BridgeRedisConnection connection = mock(BridgeRedisConnection.class);
+                when(connection.template()).thenReturn(mock(RedisTemplate.class));
+                return connection;
+            })
             .withBean(KafkaTemplate.class, () -> mock(KafkaTemplate.class))
             .withBean(BridgeQueueService.class, () -> mock(BridgeQueueService.class))
             .withBean("bridgeAckExecutor", Executor.class, () -> Runnable::run)

@@ -135,6 +135,7 @@ ANSIBLE_CONFIG=./ansible.cfg ansible-playbook -i inventory/localhost.yml playboo
 | Redis exporter SSM | `/batch-kafka/prod/REDIS_EXPORTER_ADDR` | `redis://...:6379` exporter 주소 저장 |
 | Bridge claim 묶음 SSM (선택) | `/batch-kafka/prod/BRIDGE_CLAIM_BATCH_SIZE` | Terraform 밖에서 수동 관리. 1~50, 없으면 기본 1. 바꾼 뒤 재배포해야 반영 ([계획 7장](../docs/plans/bridge-batch-claim.md)) |
 | Consumer INSERT 격리 수준 SSM (선택) | `/batch-kafka/prod/CONSUMER_INSERT_READ_COMMITTED` | Terraform 밖에서 수동 관리. `true`면 참여 이력 INSERT만 READ COMMITTED, 없으면 `false`. 켜기 전에 RDS에서 `SELECT @@binlog_format`이 `ROW` 또는 `MIXED`인지 확인. 바꾼 뒤 재배포해야 반영. 켠 상태에서 `STATEMENT`가 되면 INSERT가 거부돼 Consumer lag이 쌓인다(유실 없음). 전역 값을 되돌린 뒤 **앱을 재시작**해야 기존 연결까지 복구된다 |
+| Bridge 전용 Redis 연결 SSM (선택) | `/batch-kafka/prod/BRIDGE_DEDICATED_REDIS_CONNECTION` | Terraform 밖에서 수동 관리. `true`/`false`, 없으면 기본 `false`(API와 같은 연결). 바꾼 뒤 재배포해야 반영 ([A/B 계획](../docs/plans/instance-bridge-connection-ab.md)) |
 
 기본 리전은 `ap-northeast-2`다.
 

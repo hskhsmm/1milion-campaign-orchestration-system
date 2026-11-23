@@ -71,9 +71,10 @@ public class ParticipationBridge {
                 meterRegistry, jsonMapper, 1);
     }
 
+    /** Bridge 스레드의 Redis 호출(active Set·Queue 길이 조회)도 claim·ACK와 같은 Bridge 연결을 쓴다. */
     @Autowired
     public ParticipationBridge(
-            RedisTemplate<String, String> redisTemplate,
+            BridgeRedisConnection bridgeRedisConnection,
             KafkaTemplate<String, String> kafkaTemplate,
             BridgeQueueService bridgeQueueService,
             @Qualifier("bridgeAckExecutor") Executor ackExecutor,
@@ -81,6 +82,20 @@ public class ParticipationBridge {
             MeterRegistry meterRegistry,
             JsonMapper jsonMapper,
             @Value("${bridge.claim-batch-size:1}") int claimBatchSize
+    ) {
+        this(bridgeRedisConnection.template(), kafkaTemplate, bridgeQueueService, ackExecutor, redisStockService,
+                meterRegistry, jsonMapper, claimBatchSize);
+    }
+
+    public ParticipationBridge(
+            RedisTemplate<String, String> redisTemplate,
+            KafkaTemplate<String, String> kafkaTemplate,
+            BridgeQueueService bridgeQueueService,
+            Executor ackExecutor,
+            RedisStockService redisStockService,
+            MeterRegistry meterRegistry,
+            JsonMapper jsonMapper,
+            int claimBatchSize
     ) {
         if (claimBatchSize < 1 || claimBatchSize > BridgeQueueService.MAX_CLAIM_BATCH_SIZE) {
             throw new IllegalArgumentException("bridge.claim-batch-size must be 1.."
