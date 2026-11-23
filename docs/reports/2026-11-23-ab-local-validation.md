@@ -4,7 +4,8 @@
 
 > **정정 (2026-11-24)**
 > - L6의 "in-flight 0"은 무효다. 조회한 키(`inflight:campaign:{id}`)가 실제 키(`bridge:inflight:campaign:{id}`)와 달라 항상 0이 나왔다. 202 = DB는 DB 건수로 확인한 값이라 유효하다.
-> - L3의 "정상 흐름에서도 데드락"은 근거가 부족하다. 이후 관찰에서 데드락 SQL의 행이 약 5분 전에 이미 저장된 **중복**이었다. Redis 장애 중 ACK에 실패한 claim이 lease 5분 뒤 다시 발행된 것으로 보이며, 확인 중이다.
+> - L3의 "정상 흐름에서도 데드락"은 근거가 부족하다. 이후 관찰에서 데드락 SQL의 행이 약 5분 전에 이미 저장된 **중복**이었다. Redis 장애 중 ACK에 실패한 claim이 lease 5분 뒤 다시 발행된 것이다(11-24 재현으로 확정).
+> - **확정 (2026-11-24)**: 이미 저장된 행이 묶음 INSERT의 맨 앞에 있거나 묶음 전체가 중복이면, REPEATABLE READ에서 PRIMARY 끝 틈(supremum)에 X 잠금이 걸려 동시 INSERT와 순환 데드락이 된다. READ COMMITTED에서는 0건이었다. Redis 장애 18회 중 ACK 실패가 있던 5회에서만 장애 약 303초 뒤 데드락이 났다. 상세와 수정(Consumer INSERT만 READ COMMITTED)은 `2026-11-24-consumer-deadlock-offset-loss.md`(`fix/consumer-insert-read-committed` 브랜치)에 있다.
 
 ## 한눈에 보기
 
@@ -44,7 +45,7 @@
 - 마지막 데드락 기록(`SHOW ENGINE INNODB STATUS`):
   - 두 Consumer 트랜잭션이 모두 **새 사용자 행**을 묶음 INSERT(`ON DUPLICATE KEY UPDATE`) 중이었다.
   - 둘 다 PRIMARY 인덱스에 `lock_mode X`(next-key)를 잡은 채, 같은 페이지에 insert intention 잠금을 기다렸다.
-- 해석 [추정]: `ON DUPLICATE KEY UPDATE`가 자동 증가 PRIMARY 끝쪽에 next-key 잠금을 잡아, 동시에 끝에 행을 붙이는 배치끼리 서로를 막은 것으로 보인다. 원인 확정과 대책은 이번 범위가 아니다.
+- 해석 (당시 [추정], 11-24 확정·보완은 위 정정 참고): `ON DUPLICATE KEY UPDATE`가 자동 증가 PRIMARY 끝쪽에 next-key 잠금을 잡아, 동시에 끝에 행을 붙이는 배치끼리 서로를 막은 것으로 보인다. 원인 확정과 대책은 이번 범위가 아니다.
 - AWS RDS에서도 같은 빈도로 나는지는 모른다. A/B 계획에 재시도·데드락 수를 수집 항목으로 넣었다.
 
 ## L4: 신·구 메시지 혼재
@@ -85,5 +86,5 @@ A/B 계획 3.4의 새 지표를 로컬 Prometheus(5초 수집)에 같은 조회�
 
 - AWS(ElastiCache, RDS, 브로커 3대, 앱 3대)에서는 실행하지 않았다. ElastiCache failover는 로컬 Redis Cluster와 동작이 다를 수 있다.
 - 성능 효과(Q1·Q2)는 판단하지 않았다.
-- 데드락의 원인 메커니즘은 [추정]이고, 운영 RDS에서의 빈도는 모른다.
+- 데드락의 원인 메커니즘은 당시 [추정]이었고(11-24 확정, 위 정정 참고), 운영 RDS에서의 빈도는 모른다.
 - 파티션 증설은 로컬 토픽에서만 했다(운영 토픽에서는 되돌릴 수 없다).
