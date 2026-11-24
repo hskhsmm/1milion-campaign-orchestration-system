@@ -152,7 +152,7 @@ DB를 쓰는 역할을 모두 확인했다.
   - `setTransactionIsolation(READ_COMMITTED)`를 건 뒤, 그 연결로 묶음 INSERT와 건별 fallback을 실행한다.
   - 반납할 때 Hikari가 풀 기본값(REPEATABLE READ)으로 되돌린다.
   - 연결을 얻거나 격리 수준을 설정하다 실패하면 묶음 전체를 재시도(nack)한다.
-- 전제: binlog가 켜져 있으면 `binlog_format`이 ROW 또는 MIXED여야 한다. STATEMENT면 MySQL이 RC의 INSERT를 거부한다. Bug #98324에서 Oracle 개발자도 RC 우회책을 "충돌 행 뒤 틈 보호를 끄는 것"이라 설명하며 statement 기반 복제에서 안전하지 않을 수 있다고 했다. 우리는 ROW/MIXED를 전제로 두고, 중복 판정은 고유 키 잠금으로 그대로 유지됨을 확인했다(3-1). 운영 RDS는 백업 보존 1일이라 binlog가 켜져 있다. 파라미터 그룹은 binlog_format을 지정하지 않는다(엔진 기본값). 실제 값은 RDS가 정지 중이라 확인하지 못했다. 켜기 전에 `SELECT @@binlog_format`을 확인한다(`ops/README.md`에 기록).
+- 전제: binlog가 켜져 있으면 `binlog_format`이 ROW 또는 MIXED여야 한다. STATEMENT면 MySQL이 RC의 INSERT를 거부한다. Bug #98324에서 Oracle 개발자도 RC 우회책을 "충돌 행 뒤 틈 보호를 끄는 것"이라 설명하며 statement 기반 복제에서 안전하지 않을 수 있다고 했다. 우리는 ROW/MIXED를 전제로 두고, 중복 판정은 고유 키 잠금으로 그대로 유지됨을 확인했다(3-1). 운영 RDS는 백업 보존 1일이라 binlog가 켜져 있다. 파라미터 그룹은 binlog_format을 지정하지 않는다(엔진 기본값). 실제 값은 같은 날 AWS 검증에서 `ROW`로 확인했다(5-4). 켜기 전에 `SELECT @@binlog_format`을 확인한다(`ops/README.md`에 기록). 잘못 설정됐을 때의 동작은 5-5에 있다.
 - 단위 테스트 4개를 추가했다.
   - 빌린 연결에만 격리 수준을 건다.
   - 연결을 얻지 못하면 nack한다.
@@ -238,6 +238,22 @@ DB를 쓰는 역할을 모두 확인했다.
 - T3 2회차는 양쪽 모두 failover 순간 ACK 실패가 없어 중복이 생기지 않았다. 로컬과 같은 타이밍 의존이다.
 - 측정 주의: 켬 T3-1의 배출 시간은 failover 뒤 Redis 조회 실패로 측정하지 못했다. reclaim 수는 Prometheus 원시 카운터로 확인했다.
 
+### 5-5. binlog_format이 STATEMENT일 때 (로컬, 14:00) [확정-실험]
+
+전제가 깨졌을 때의 동작을 확인했다. 로컬 MySQL에서 `SET GLOBAL binlog_format='STATEMENT'` 후 Kafka에 2,000건을 직접 넣었다.
+
+| 단계 | 결과 |
+| --- | --- |
+| 끔 + STATEMENT | 2,000/2,000 저장 (기준선) |
+| 켬 + STATEMENT | 저장 0, lag 2,000. 모든 묶음이 `Cannot execute statement: impossible to write to binary log since BINLOG_FORMAT = STATEMENT ...`로 거부. 45초에 재시도 240회, DLQ 0 |
+| 전역 값만 ROW로 복원(재시작 없음) | 1분 40초에 562/2,000만 저장. 앱 연결 15개 중 12개가 연결 때 받은 세션 값 `STATEMENT`를 유지했다(`performance_schema.variables_by_thread`) |
+| 앱 재시작 | 15초 안에 2,000/2,000, 중복 0, DLQ 0 |
+
+- 유실·중복은 없다. 오프셋이 커밋되지 않아 메시지가 Kafka에 남는다.
+- 대신 Consumer가 멈춘다. 전역 값만 고쳐서는 기존 연결이 `max-lifetime`(30분)으로 교체될 때까지 일부가 계속 실패한다. 복구 절차: 전역 값 복원 → 앱 재시작.
+- 재시도마다 ERROR 로그가 묶음당 1줄 남는다. 오래 방치하면 로그가 디스크를 채울 수 있다.
+- 증거: `evidence/local-20261124/r2-statement/`(Git 제외).
+
 ## 6. 부수 발견: Redis 참여 키에 TTL이 없음 [확정-관찰·코드]
 
 - 검증 도중(04:37·04:52) Kafka가, 05:15에는 앱이 OOM으로 종료됐다(`OOMKilled=true`). 당시 Docker VM 메모리는 7.75GiB였고, Redis 6노드가 합쳐 약 5.2GB를 쓰고 있었다.
@@ -250,7 +266,7 @@ DB를 쓰는 역할을 모두 확인했다.
 
 | 항목 | 상태 |
 | --- | --- |
-| 운영 RDS `binlog_format` | **ROW 확인**(5-4) |
+| 운영 RDS `binlog_format` | **ROW 확인**(5-4). STATEMENT로 바뀌면 유실 없이 Consumer가 멈추고, 복구에는 앱 재시작이 필요하다(5-5) |
 | AWS에서 SET 2회 왕복 비용 | 30만 건에서 묶음 약 +1ms, 배출·API 지연 차이 없음(5-4). 150만 건 이상은 미측정 |
 | 재전송 묶음끼리의 데드락(앱 수준) | SQL로만 확인(RC로 0). 앱에서는 재전송 중복이 관찰되지 않았다 |
 | in-flight가 남은 채 SIGKILL | 깔끔한 관찰 없음. 코드 경로는 ACK 실패와 같다 |
