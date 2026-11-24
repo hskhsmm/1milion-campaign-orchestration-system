@@ -32,7 +32,7 @@
 | --- | --- | --- |
 | 2026-11-24 | Consumer 데드락 원인 확정(중복이 묶음 맨 앞·전부 중복 → PRIMARY 끝 틈 잠금, 출처 = Redis 장애 중 ACK 실패 claim의 5분 뒤 재발행), Consumer INSERT만 READ COMMITTED 설정과 로컬 검증(데드락 36·35·19 → 0), offset `latest` 유실 재현, Redis 장애 18회 정합성, 참여 키 TTL 없음 발견. AWS 끔/켬 30만~250만 건·대량 중복, binlog STATEMENT 동작, 단건 INSERT 비교 | [Consumer 데드락·offset 유실 로컬 재현](reports/2026-11-24-consumer-deadlock-offset-loss.md) |
 | 2026-11-23 | 접수 지연 계측·offset reset·Bridge 전용 연결 로컬 검증. 기존 `latest`의 유실 재현(L1 0/100, L2 31건), 정상 흐름 데드락 관측, Redis failover 중 전용 연결 복구 | [A/B 전 로컬 검증](reports/2026-11-23-ab-local-validation.md) |
-| 2026-11-24 | 콜드 JVM 예열 추적: JFR 컴파일 이벤트·C2 대기열·실행 샘플로 첫 회차만 느린 이유 확인(2코어 C2 스레드 1개에 대기열 40~57, Bridge·Consumer는 부하 종료 뒤 C2 도달, Bridge 발행이 접수의 1/9~1/4) | [JIT 예열 추적](reports/2026-11-24-jit-warmup-trace.md) |
+| 2026-11-24 | 콜드 JVM 예열 추적: JFR 컴파일 이벤트·C2 대기열·실행 샘플로 첫 회차만 느린 이유 확인(2코어 C2 스레드 1개에 대기열 40~57, Bridge·Consumer는 부하 종료 뒤 C2 도달, Bridge 발행이 접수의 1/9~1/4). 개선 후보 시험: Bridge 전용 연결·N=50(콜드 전달 지연 제거), AOT(기동 19→7초), 예열 게이트·ALB slow start(scale-out 꼬리 지연 10→4초), 컴파일러 옵션은 악화 | [JIT 예열 추적](reports/2026-11-24-jit-warmup-trace.md) |
 | 2026-11-17~19 | 200만·250만 반복 검증, 배출 시간 재분석, Kafka lag와 콜드·예열 계측 | [200만·250만 재검증과 11-16 수치 재분석](reports/2026-11-17-2m-2.5m-revalidation.md) |
 | 2026-11-16 | 250만 건 정합성 통과, Kafka lag 스파이크 분석 및 Grafana 캡처 | [250만 건 캠페인 정합성 검증](reports/2026-11-16-250m-integrity-validation.md) |
 | 2026-11-16 | 150만 시험 이력과 최신 두 회차 비교. 접수율·클라이언트 지연·Redis 큐·정합성 | [150만 건 부하 시험 비교](reports/2026-11-16-150m-benchmark-history.md) |
