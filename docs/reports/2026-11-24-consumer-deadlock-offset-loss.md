@@ -55,7 +55,14 @@ Consumer와 같은 형태의 묶음 INSERT(ON DUPLICATE KEY UPDATE)를 트랜잭
 | 같은 조건 + **READ COMMITTED** | 고유 키 잠금과 기존 행 잠금만 있음. **supremum 없음** |
 
 - supremum은 자동 증가 PRIMARY의 맨 끝 틈이다. 모든 새 행이 이곳에 들어가므로, 여기에 X 잠금이 있으면 다른 Consumer의 INSERT(insert intention)가 모두 기다린다.
-- MySQL 8.4 매뉴얼(17.7.3)은 중복 시 고유 키 잠금까지만 설명하고 PRIMARY supremum 잠금은 언급하지 않는다. 이 동작의 근거는 직접 관찰이다. 관련 정황으로 MariaDB MDEV-17073(MySQL 5.7.4 이후 중복 시 잠금 확대)과 MySQL Bug #107656이 있다.
+- MySQL 8.4 매뉴얼(17.7.3)은 중복 시 고유 키 잠금까지만 설명하고, PRIMARY supremum 잠금은 언급하지 않는다.
+- 그러나 **알려진 동작**이다. MySQL Bug #98324(Verified, 수정 없음)에서 Oracle InnoDB 개발자가 같은 잠금을 `data_locks`로 찍어 보였다. 고유 키 X, PRIMARY X,REC_NOT_GAP, PRIMARY X supremum, 그리고 X,INSERT_INTENTION supremum 대기다. 원인도 설명했다.
+  - 보조 고유 키에서 중복이 나면, 이미 임시로 넣은 PRIMARY 행을 지운다.
+  - 이때 그 행의 잠금이 다음 레코드(끝이면 supremum)의 틈 잠금으로 상속된다. "PK가 충돌하지 않았다"는 근거를 보호하기 위해서다.
+  - 5.7.26의 Bug #25966845 수정이 직렬성 보장을 위해 잠금을 늘린 결과이고, 데드락이 늘어난 것은 "의도된 변경"이다.
+  - 같은 글타래의 다른 사용자도 REPEATABLE READ의 묶음 INSERT IGNORE·REPLACE·ODKU 데드락이 READ COMMITTED에서 사라졌다고 보고했다.
+- INSERT IGNORE에서도 같은 supremum X 잠금이 생긴다는 보고가 있다(Bug #116459, 검증팀 "Not a Bug").
+- 우리 실험에서 새로 나온 것: 중복이 **묶음 맨 앞**일 때만 데드락이 나고 가운데·맨 뒤는 0이라는 것, 그리고 **전부 중복인 묶음끼리**도 데드락이 난다는 것. 찾은 자료에는 이 두 가지가 없었다. Bug #98324의 "한 연결이 한 행씩 넣으면 데드락이 없다"는 결과와는 방향이 같다.
 
 ### 3-2. 조건: 중복의 위치 (SQL만, 워커 10, 묶음 100행, 각 3회)
 
@@ -145,7 +152,7 @@ DB를 쓰는 역할을 모두 확인했다.
   - `setTransactionIsolation(READ_COMMITTED)`를 건 뒤, 그 연결로 묶음 INSERT와 건별 fallback을 실행한다.
   - 반납할 때 Hikari가 풀 기본값(REPEATABLE READ)으로 되돌린다.
   - 연결을 얻거나 격리 수준을 설정하다 실패하면 묶음 전체를 재시도(nack)한다.
-- 전제: binlog가 켜져 있으면 `binlog_format`이 ROW 또는 MIXED여야 한다. STATEMENT면 MySQL이 RC의 INSERT를 거부한다. 운영 RDS는 백업 보존 1일이라 binlog가 켜져 있다. 파라미터 그룹은 binlog_format을 지정하지 않는다(엔진 기본값). 실제 값은 RDS가 정지 중이라 확인하지 못했다. 켜기 전에 `SELECT @@binlog_format`을 확인한다(`ops/README.md`에 기록).
+- 전제: binlog가 켜져 있으면 `binlog_format`이 ROW 또는 MIXED여야 한다. STATEMENT면 MySQL이 RC의 INSERT를 거부한다. Bug #98324에서 Oracle 개발자도 RC 우회책을 "충돌 행 뒤 틈 보호를 끄는 것"이라 설명하며 statement 기반 복제에서 안전하지 않을 수 있다고 했다. 우리는 ROW/MIXED를 전제로 두고, 중복 판정은 고유 키 잠금으로 그대로 유지됨을 확인했다(3-1). 운영 RDS는 백업 보존 1일이라 binlog가 켜져 있다. 파라미터 그룹은 binlog_format을 지정하지 않는다(엔진 기본값). 실제 값은 RDS가 정지 중이라 확인하지 못했다. 켜기 전에 `SELECT @@binlog_format`을 확인한다(`ops/README.md`에 기록).
 - 단위 테스트 4개를 추가했다.
   - 빌린 연결에만 격리 수준을 건다.
   - 연결을 얻지 못하면 nack한다.
@@ -232,5 +239,9 @@ DB를 쓰는 역할을 모두 확인했다.
 4. MySQL Bug #107656 insert into on duplicate key update with PRIMARY cause a deadlock — https://bugs.mysql.com/bug.php?id=107656
 5. MySQL Bug #52020 InnoDB can still deadlock on just INSERT...ON DUPLICATE KEY — https://bugs.mysql.com/bug.php?id=52020
 6. Percona Community Forum, Puzzling deadlocks with "on duplicate key update" — https://forums.percona.com/t/puzzling-deadlocks-with-on-duplicate-key-update/7650 (커뮤니티 사례, 공식 근거 아님)
+7. **MySQL Bug #98324 Deadlocks more frequent since version 5.7.26** — https://bugs.mysql.com/bug.php?id=98324 (Verified. Oracle 개발자의 supremum 잠금 관찰·잠금 상속 설명·READ COMMITTED 우회책과 복제 우려. 이 보고서 메커니즘의 핵심 외부 근거)
+8. MySQL 5.7.26 Release Notes, Bug #25966845 — https://dev.mysql.com/doc/relnotes/mysql/5.7/en/news-5-7-26.html ("Two sessions concurrently executing an INSERT ... ON DUPLICATE KEY UPDATE operation generated a deadlock. During partial rollback of a tuple, another session could update it.")
+9. MySQL Bug #116459 Deadlocks in transaction using Insert Ignore Statements post Upgrade to Mysql 8 — https://bugs.mysql.com/bug.php?id=116459 (INSERT IGNORE 중복 시 PRIMARY supremum X, Not a Bug)
+10. MariaDB MDEV-19342 Merge new release of InnoDB 5.7.26 to 10.2 — https://jira.mariadb.org/browse/MDEV-19342 (Bug #25966845를 MariaDB에는 적용하지 않음. MariaDB는 동작이 다를 수 있음)
 
 관련 보고서: [Consumer 묶음 중복 장애(1869)](2026-11-11-consumer-in-batch-duplicate-stall.md), [11-04 작업 종합](2026-11-04-ops-batch-claim-ack.md)
