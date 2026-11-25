@@ -34,6 +34,11 @@ resource "aws_lb_target_group" "api_8080" {
   vpc_id      = aws_vpc.main.id
   target_type = "instance"
 
+  # 새 타깃은 60초 동안 받는 요청 몫을 선형으로 늘린다. 헬스는 통과했지만 JIT 예열 전이라 느린 새 서버가
+  # 바로 1/N 몫을 받아 생기는 꼬리 지연을 줄인다(부하 중 scale-out 최대 지연 9~11초 → 4초대, 2026-11-24 JIT 보고서).
+  # 그 60초 동안 기존 서버가 더 받으므로 기존 서버 평균 지연은 오른다.
+  slow_start = 60
+
   health_check {
     enabled             = true
     path                = "/actuator/health"
