@@ -44,13 +44,24 @@ PY
 [[ -s "$EVID/drain-end" ]] || exit 1
 
 prom_range() {
-  local start end command
+  local start end command end_field="${3:-drain_end_epoch}"
   start=$(json_field "$EVID/run.json" load_start_epoch) || return 1
-  end=$(json_field "$EVID/run.json" "${3:-drain_end_epoch}") || return 1
+  end=$(json_field "$EVID/run.json" "$end_field") || return 1
   command=$(prom_command query_range "$2")
   printf '%s\t%s\t%s\t10\t%s\n' "$1" "$start" "$end" "$2" >> "$EVID/prometheus/queries.tsv"
   ssm_fetch "$MCP" "$command --data-urlencode start=$start --data-urlencode end=$end --data-urlencode step=10" "$EVID/prometheus/$1.json" &&
-    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"]=="success" and d["data"]["result"]' "$EVID/prometheus/$1.json"
+    python3 - "$EVID/prometheus/$1.json" "$end_field" <<'PYTHON'
+import json, math, sys
+
+with open(sys.argv[1]) as f:
+    data = json.load(f)
+series = data["data"]["result"]
+if data["status"] != "success" or not series:
+    sys.exit(1)
+# Short load windows can contain only NaN histogram quantiles before the first observations.
+if sys.argv[2] == "load_end_epoch":
+    sys.exit(not any(math.isfinite(float(value)) for item in series for _, value in item["values"]))
+PYTHON
 }
 
 # 지연 진단 누락은 따로 기록한다. 기존 정합성 판정에 쓰는 증거와 분리한다.

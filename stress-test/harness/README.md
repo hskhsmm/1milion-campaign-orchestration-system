@@ -38,7 +38,7 @@ bash stress-test/harness/run.sh
 
 CloudWatch의 첫·마지막 분과 Prometheus의 첫 1분은 부하 구간 바깥을 일부 포함할 수 있다. ALB는 다른 경로의 요청도 포함하고, k6 표본은 전체 요청의 백분위가 아니다. 지연이 오르는 시각을 비교해 조사 범위를 좁힌다. **서로 다른 p95의 차이를 Tomcat 앞단 대기 시간으로 계산할 수 없다.**
 
-로컬 AWS 자격 증명에는 `elasticloadbalancing:DescribeLoadBalancers`와 `cloudwatch:GetMetricStatistics` 읽기 권한이 필요하다. 이전 부하 스크립트로 실행하거나, 새 앱 지표가 배포되지 않았거나, CloudWatch 게시가 늦으면 해당 항목이 `latency/collect-errors.txt`에 남는다. 누락된 지점의 지연 원인은 미확정으로 기록하며, 지연 수집 누락만으로 기존 정합성 판정을 바꾸지 않는다.
+로컬 AWS 자격 증명에는 `elasticloadbalancing:DescribeLoadBalancers`와 `cloudwatch:GetMetricStatistics` 읽기 권한이 필요하다. 이전 부하 스크립트로 실행하거나, 새 앱 지표가 배포되지 않았거나, CloudWatch 게시가 늦으면 해당 항목이 `latency/collect-errors.txt`에 남는다. Prometheus 지연 시계열에 유한한 값이 하나도 없어도 누락으로 기록한다. 누락된 지점의 지연 원인은 미확정으로 기록하며, 지연 수집 누락만으로 기존 정합성 판정을 바꾸지 않는다.
 
 시간대 비교만으로 설명하기 어려우면 소량 시험에서 ALB 액세스 로그의 `trace_id`와 앱 로그에 기록한 동일한 `X-Amzn-Trace-Id`를 연결한다. k6까지 연결하려면 시험 요청에 추적 ID를 넣고, ALB와 앱에서 같은 Root 값이 보존되는지 먼저 확인한다. 같은 요청의 ALB 처리 시간과 앱 로그를 대조하고, Tomcat 큐 대기 시간은 별도의 스케줄링 계측이 있을 때 계산한다.
 
