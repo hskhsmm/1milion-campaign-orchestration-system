@@ -46,11 +46,39 @@ PY
 prom_range() {
   local start end command
   start=$(json_field "$EVID/run.json" load_start_epoch) || return 1
-  end=$(json_field "$EVID/run.json" drain_end_epoch) || return 1
+  end=$(json_field "$EVID/run.json" "${3:-drain_end_epoch}") || return 1
   command=$(prom_command query_range "$2")
   printf '%s\t%s\t%s\t10\t%s\n' "$1" "$start" "$end" "$2" >> "$EVID/prometheus/queries.tsv"
   ssm_fetch "$MCP" "$command --data-urlencode start=$start --data-urlencode end=$end --data-urlencode step=10" "$EVID/prometheus/$1.json" &&
     python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"]=="success" and d["data"]["result"]' "$EVID/prometheus/$1.json"
+}
+
+# 지연 진단 누락은 따로 기록한다. 기존 정합성 판정에 쓰는 증거와 분리한다.
+latency_step() {
+  local name="$1"; shift
+  if ! "$@"; then
+    printf '%s\n' "$name" >> "$EVID/latency/collect-errors.txt"
+  fi
+}
+
+alb_latency() {
+  local start end identity dns arn
+  start=$(json_field "$EVID/run.json" load_start_epoch) || return 1
+  end=$(json_field "$EVID/run.json" load_end_epoch) || return 1
+  (( end > start )) || return 1
+  identity=$(aws_ elbv2 describe-load-balancers --names "$ALB_NAME" \
+    --query 'LoadBalancers[0].[DNSName,LoadBalancerArn]' --output text) || return 1
+  read -r dns arn <<< "$identity"
+  [[ "$BASE_URL" == "http://$dns" && "$arn" == *:loadbalancer/app/* ]] || return 1
+  # 시작은 포함, 종료는 제외. CloudWatch는 시작 시각을 분 단위로 내림한다.
+  aws_ cloudwatch get-metric-statistics --namespace AWS/ApplicationELB \
+    --metric-name TargetResponseTime --dimensions "Name=LoadBalancer,Value=${arn#*:loadbalancer/}" \
+    --start-time "$(python3 -c 'from datetime import datetime,timezone; import sys; print(datetime.fromtimestamp(int(sys.argv[1]),timezone.utc).isoformat())' "$start")" \
+    --end-time "$(python3 -c 'from datetime import datetime,timezone; import sys; print(datetime.fromtimestamp(int(sys.argv[1]),timezone.utc).isoformat())' "$end")" \
+    --period 60 --extended-statistics p95 p99 \
+    --query '{metric:Label,points:sort_by(Datapoints,&Timestamp)}' --output json \
+    > "$EVID/latency/alb-target-response-time.json" &&
+    python3 -c 'import json,sys; sys.exit(not json.load(open(sys.argv[1]))["points"])' "$EVID/latency/alb-target-response-time.json"
 }
 
 prom_final() {
@@ -151,6 +179,18 @@ step api-202-rate prom_range api_202_rps "sum(rate(http_server_requests_seconds_
 for percentile in 95 99; do
   step "api-p$percentile" prom_range "api_p${percentile}_ms" "1000*histogram_quantile(0.$percentile,sum by(le)(rate(http_server_requests_seconds_bucket{$P}[1m])))"
 done
+mkdir -p "$EVID/latency"
+: > "$EVID/latency/collect-errors.txt"
+latency_step alb-target-response-time alb_latency
+# 지연 비교용 앱 지표는 부하 종료까지 수집한다. 기존 드레인 지표는 그대로 사용한다.
+for percentile in 95 99; do
+  latency_step "load-api-p$percentile" prom_range "load_api_p${percentile}_ms" \
+    "1000*histogram_quantile(0.$percentile,sum by(le)(rate(http_server_requests_seconds_bucket{$P}[1m])))" load_end_epoch
+done
+latency_step tomcat-busy prom_range tomcat_busy_threads_by_instance \
+  'sum by(instance)(tomcat_threads_busy_threads{job="spring-boot"})' load_end_epoch
+latency_step k6-request-samples awk '/^LATENCY_SAMPLE / {sub(/^LATENCY_SAMPLE /, ""); print; found=1} END {exit !found}' \
+  "$EVID/k6-run.log" > "$EVID/latency/k6-request-samples.jsonl"
 step bridge-rate prom_range bridge_published_rps "sum(rate($B[1m]))"
 step db-rate prom_range db_committed_rps 'sum(rate(consumer_db_committed_total[1m]))'
 step process-cpu prom_range process_cpu_by_instance 'max by(instance)(process_cpu_usage{job="spring-boot"})'

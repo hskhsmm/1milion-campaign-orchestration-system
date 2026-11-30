@@ -24,6 +24,24 @@ bash stress-test/harness/run.sh
 - `run.json`, k6, Redis 표본, Prometheus, 최종 상태·DB SELECT·DLQ 건수, 정합성 dry-run, ASG 활동을 저장한다. 자동화는 전후 앱 컨테이너 교체 여부와 부하 발생기 버전 변경도 확인한다.
 - 환경 기동과 종료는 별도다. 결과를 확인한 뒤 기존 절차로 `env-down`을 실행한다. 원격 증거는 terraform-mcp의 `/var/tmp/campaign-harness/<RUN_ID>`에, 로컬 증거는 Git에서 제외되는 `evidence/<RUN_ID>`(또는 `EVIDENCE_ROOT`)에 남는다. 이 경로에는 해당 실행에서 얻은 증거가 포함되므로 선별해서 공유한다.
 
+## 클라이언트·ALB·앱 지연 비교
+
+`run.json`의 `load_start_epoch`와 `load_end_epoch`(UTC)로 아래 지표를 같은 부하 구간에 맞춘다.
+
+| 증거 | 관측 범위 |
+| --- | --- |
+| `k6-summary.json` | 전체 시험의 요청 시간과 waiting·blocked·connecting·TLS 통계(ms) |
+| `latency/k6-request-samples.jsonl` | 1,000회마다 요청 한 건의 완료 시각(epoch ms), 상태 코드와 지연(ms). 시계열에서 느린 구간을 찾는 표본 |
+| `latency/alb-target-response-time.json` | 시험에 사용한 ALB의 60초 단위 TargetResponseTime p95/p99(초). ALB가 대상으로 요청을 보낸 뒤 응답 헤더가 시작될 때까지 |
+| `prometheus/load_api_p95_ms.json`, `load_api_p99_ms.json` | 앱의 참여 202 응답 지연(ms). 직전 1분으로 계산하고 10초 간격으로 조회 |
+| `prometheus/tomcat_busy_threads_by_instance.json` | 인스턴스별 사용 중인 Tomcat 스레드(개), 10초 간격. 이 지표에는 새 앱 설정이 필요 |
+
+CloudWatch의 첫·마지막 분과 Prometheus의 첫 1분은 부하 구간 바깥을 일부 포함할 수 있다. ALB는 다른 경로의 요청도 포함하고, k6 표본은 전체 요청의 백분위가 아니다. 지연이 오르는 시각을 비교해 조사 범위를 좁힌다. **서로 다른 p95의 차이를 Tomcat 앞단 대기 시간으로 계산할 수 없다.**
+
+로컬 AWS 자격 증명에는 `elasticloadbalancing:DescribeLoadBalancers`와 `cloudwatch:GetMetricStatistics` 읽기 권한이 필요하다. 이전 부하 스크립트로 실행하거나, 새 앱 지표가 배포되지 않았거나, CloudWatch 게시가 늦으면 해당 항목이 `latency/collect-errors.txt`에 남는다. 누락된 지점의 지연 원인은 미확정으로 기록하며, 지연 수집 누락만으로 기존 정합성 판정을 바꾸지 않는다.
+
+시간대 비교만으로 설명하기 어려우면 소량 시험에서 ALB 액세스 로그의 `trace_id`와 앱 로그에 기록한 동일한 `X-Amzn-Trace-Id`를 연결한다. k6까지 연결하려면 시험 요청에 추적 ID를 넣고, ALB와 앱에서 같은 Root 값이 보존되는지 먼저 확인한다. 같은 요청의 ALB 처리 시간과 앱 로그를 대조하고, Tomcat 큐 대기 시간은 별도의 스케줄링 계측이 있을 때 계산한다.
+
 ## 판정
 
 `verdict.md`는 사람이 읽는 결과, `verdict.json`은 후속 도구가 읽을 결과다. 종료 코드는 `PASS` 0, `FAIL` 1, `INCONCLUSIVE` 2다. 운영자 중단은 130으로 종료될 수 있다.
