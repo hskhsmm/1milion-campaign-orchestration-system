@@ -17,7 +17,7 @@ Bridge는 Redis in-flight에 보관한 참여 이벤트를 `campaign-participati
 | 시점 | 보장하는 범위 |
 | --- | --- |
 | API의 HTTP `202` | Redis 접수 완료 |
-| Producer 발행 성공 확인 | 설정한 Kafka 복제 조건에 따라 발행 완료. Bridge는 이때 in-flight 삭제를 예약한다. |
+| Producer 발행 성공 확인 | 설정한 Kafka 복제 조건에 따라 발행 완료. Bridge는 in-flight 삭제를 ACK 큐에 요청한다. 큐가 등록을 거절하면 claim은 남고, lease 만료 후 회수되어 다시 발행될 수 있다. |
 | Consumer ACK | 정상 이벤트가 DB에 반영되거나, 격리할 이벤트가 `dlq_message`에 보존된 뒤 오프셋 커밋 대상으로 넘긴다. DB 일시 장애나 DLQ 저장 실패 때는 배치를 다시 받는다. |
 
 재발행이나 DB 커밋 직후 재전달로 중복 이벤트가 생길 수 있다. Consumer의 배치 내 중복 제거와 DB 고유 제약으로 최종 중복 저장을 막는다. DLQ 운영자는 원래 캠페인·사용자·순번으로 재발행한다. [Consumer 코드](../../app/campaign-core/src/main/java/io/eventdriven/campaign/application/consumer/ParticipationEventConsumer.java) · [배치 내 중복 시험](../reports/2026-11-11-consumer-in-batch-duplicate-stall.md) · [DLQ 재처리 가이드](../runbooks/dlq-replay.md)

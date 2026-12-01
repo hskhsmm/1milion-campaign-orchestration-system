@@ -8,7 +8,7 @@ Redis는 참여 요청을 받을지 결정하고, Kafka로 보낼 이벤트를 �
 | --- | --- |
 | `active:campaign:{id}`, `stock:campaign:{id}`, `total:campaign:{id}` | 활성 여부, 잔여 재고, 순번 계산용 총재고. 캠페인 상태 전환과 정합성 복구에서 정리한다. |
 | `queue:campaign:{id}` | Kafka 발행 대기 이벤트 목록. TTL 없이 처리할 때마다 항목을 꺼내며, 마지막 항목을 꺼내면 리스트 키도 사라진다. |
-| `bridge:inflight:campaign:{id}` | 발행을 시도 중인 이벤트. Kafka 전송 성공 확인 뒤 해당 claim을 제거한다. 5분 lease가 지나면 Queue로 돌려보낼 수 있다. |
+| `bridge:inflight:campaign:{id}` | Kafka 확인과 Redis 정리를 기다리는 이벤트. 발행이 성공해도 삭제 요청이 ACK 큐에서 거절되면 claim이 남는다. 5분 lease가 지나면 Queue로 돌려보낼 수 있으며, 재발행된 이벤트의 중복 저장은 [Consumer와 DB에서 방지](kafka.md#세-가지-완료-시점)한다. |
 | `participated:campaign:{id}:user:<userId>` | 사용자별 중복 참여 방지. TTL을 설정하지 않아 큐가 비어도 남을 수 있으며, 반복 부하에서는 시작 메모리에 영향을 준다. |
 
 [접수 Lua](../../app/campaign-core/src/main/resources/scripts/check-decr-enqueue.lua)는 Key의 `{campaignId}` 해시태그를 통일해 활성·중복·Queue 상한을 검사한 뒤 재고 차감, 순번 계산, 큐 적재를 같은 실행에서 처리한다. Queue 상한에 걸리면 쓰기 전에 거절한다. 이 실행의 원자성은 다른 명령이 중간에 끼어들지 않는다는 뜻이다. Redis failover에서 `202` 직후 데이터가 남는지를 보장하거나, 스크립트 실행 중 오류가 난 뒤 앞선 명령을 롤백하지는 않는다.
