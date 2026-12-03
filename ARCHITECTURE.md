@@ -1,6 +1,6 @@
 # 내맘대로캠페인: 현재 코드 구조 안내
 
-> 2026-10-13 저장소 코드 기준의 짧은 길잡이. 배포된 AWS 환경과 일치하는지는 별도 확인이 필요하다. 2026-05의 상세 설계·실험 기록은 [보관 문서](docs/archive/2026-05-architecture.md)에 있다.
+> 저장소의 참여 처리 코드를 찾기 위한 길잡이. 배포된 AWS 환경과 일치하는지는 별도 확인이 필요하다. 2026-05의 상세 설계·실험 기록은 [보관 문서](docs/archive/2026-05-architecture.md)에 있다.
 
 ## 참여 요청에서 DB 반영까지
 
@@ -26,7 +26,7 @@ Redis Queue
 | Redis → Kafka | [ParticipationBridge](app/campaign-core/src/main/java/io/eventdriven/campaign/application/bridge/ParticipationBridge.java), [KafkaConfig](app/campaign-core/src/main/java/io/eventdriven/campaign/config/KafkaConfig.java) |
 | Kafka → DB | [ParticipationEventConsumer](app/campaign-core/src/main/java/io/eventdriven/campaign/application/consumer/ParticipationEventConsumer.java) |
 
-Bridge는 각 실행 인스턴스에서 활성 캠페인 집합을 순회한다. 캠페인별 Queue와 `bridge:inflight:campaign:{id}`는 같은 Redis Cluster 슬롯이며, Lua가 원자적으로 이동한다. 기본은 호출당 1건이고, `bridge.claim-batch-size`(1~50)로 한 번에 N건을 단일 `ZADD`로 옮길 수 있다. 회차 한도는 이벤트 수 기준이다([batch claim 설계](docs/plans/bridge-batch-claim.md)). 운영에서는 SSM `BRIDGE_CLAIM_BATCH_SIZE`로 정한다([운영 비교](docs/reports/2026-11-04-ops-batch-claim-ack.md)). Redis 클라이언트는 command timeout 2초와 Lettuce cluster topology refresh(adaptive + 30초 주기)를 사용해 primary failover 후 승격된 노드를 따라간다(로컬 검증, 2026-11-04 운영 ElastiCache failover에서 앱 재시작 없이 회복 확인). failover 구간(로컬 약 7~13초, 운영 약 22초)의 해당 슬롯 요청 실패는 남는다. Kafka 발행 성공 후 claim을 앱 메모리의 ACK 대기열에 넣고, 전용 실행기의 drainer가 최대 100건씩 캠페인별 `ZREM` 한 번으로 제거한다. 대기 ACK가 5,000건 이상이면 그 회차 claim을 쉰다(역압, 앱 인스턴스 전체 기준). 대기열이 가득 차거나 drainer 실행이 거부되거나 앱이 종료되면 claim은 in-flight에 남아 만료 복구 대상이 된다([ACK 묶음 처리](docs/reports/2026-11-04-bridge-ack-batch.md)). 캠페인 비활성화·런타임 정리 판단도 두 키의 잔량 합을 단일 Lua 호출로 읽어 복구 중간 상태를 잘못 관측하지 않는다. 프로세스 종료·발행 실패로 남은 claim은 5분 뒤 다시 Queue로 돌아간다. 재시도로 Kafka 중복은 발생할 수 있어 DB의 `(campaign_id, user_id)` 고유 제약에 의존한다. Redis failover 직후의 202 영속성, Redis 자체 삭제, DLQ의 내구성은 이 변경으로 해결되지 않는다.
+Bridge가 동작하는 각 앱은 활성 캠페인을 순회한다. **Redis 슬롯·키 보존·in-flight 회수**는 [Redis 설계](docs/design/redis.md), **발행 확인·파티션·Consumer ACK**는 [Kafka 설계](docs/design/kafka.md)에서 이어서 읽는다.
 
 ## 배치·DLQ·관측
 
@@ -37,6 +37,6 @@ Bridge는 각 실행 인스턴스에서 활성 캠페인 집합을 순회한다.
 ## 인프라와 검증 문서
 
 - [Terraform](infra/)은 앱 ASG, ALB, Valkey/Redis, RDS, Kafka 브로커 EC2 등을 정의한다. 리소스 정의와 Kafka 설정·데이터를 포함한 클러스터 완전 재생성 능력은 별개다.
-- 앱 EC2의 API·Bridge·Consumer는 현재 같은 애플리케이션에서 실행된다. 역할 분리는 아직 구현 완료가 아닌 성능 개선 가설이다.
+- API와 워커는 같은 이미지에서 역할 설정으로 실행 범위를 나눈다. 공용 `combined`·`combined-fixed`와 분리 `split`·`split-fixed`를 지원하며, 200만 건 기준선은 `combined-fixed` 공용 앱 3대에서 얻었다. [역할 전환 절차](ops/README.md#앱워커-레이아웃-전환) · [프로젝트 검증 결과](README.md)
 - 환경 기동·종료는 [운영 가이드](ops/README.md), 부하 테스트 모드는 [테스트 가이드](stress-test/TEST_GUIDE.md), 하네스 도입 순서는 [계획](docs/plans/performance-harness.md)을 따른다.
 - 날짜별 수치와 장애 원인은 [문서 안내](docs/README.md)에서 해당 보고서를 찾아 확인한다. 오래된 문서의 "현재"는 작성 당시를 가리킨다.

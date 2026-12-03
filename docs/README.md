@@ -7,6 +7,9 @@
 | 궁금한 것 | 문서 |
 | --- | --- |
 | 전체 서비스 구조와 요청 흐름 | [아키텍처](../ARCHITECTURE.md) |
+| Redis 원자 접수, 샤드 배치, 키 수명과 in-flight | [Redis 설계](design/redis.md) |
+| Kafka 파티션·복제, 발행 완료와 Consumer ACK | [Kafka 설계](design/kafka.md) |
+| 정합성 시험의 실행·증거·판정 | [정합성 하네스](../stress-test/harness/README.md) |
 | 지금까지의 성과·다음 개선·하네스/API 자동화 범위 | [성능 개선 중간 정리](plans/performance-next-steps.md) |
 | 앱 3대에서 API·워커 분리를 비교하는 조건과 채택 기준 | [API·워커 분리 A/B 계획](plans/api-worker-split-ab.md) · [2차 계획 (가상 스레드 끔)](plans/api-worker-split-ab-vt-off.md) |
 | 하네스 구축과 성능 개선 순서 | [성능·관측 하네스 계획](plans/performance-harness.md) |

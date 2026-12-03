@@ -5,8 +5,17 @@
 ## 프로젝트 맥락
 
 - 선착순 참여 요청은 API에서 Redis 재고 차감·대기열 적재 후 `202 Accepted`로 접수하고, Bridge가 Kafka에 발행하며 Consumer가 DB에 반영한다. `202`는 DB 반영 완료가 아니다.
-- 문서를 찾을 때는 `docs/README.md`를 참고한다. 구조를 바꿀 때는 `ARCHITECTURE.md`, 성능·하네스 작업에는 `docs/plans/performance-harness.md`, 부하 테스트 실행에는 `stress-test/TEST_GUIDE.md`, 환경 기동·종료에는 `ops/README.md`를 **해당할 때만** 확인한다.
+- 전체 흐름은 [아키텍처](ARCHITECTURE.md), 문서 목록은 [문서 안내](docs/README.md)를 참고한다. 상세 문서는 아래에서 **작업에 필요한 것만** 확인한다.
 - `docs/reports/`는 작성 시점의 관측·판단이다. 현재 코드·설정·실환경과 다를 수 있으므로 현재 상태를 확인하고 인용한다.
+
+## 변경 범위별 진입점
+
+| 변경 범위 | 먼저 볼 문서 |
+| --- | --- |
+| 참여 접수·Redis 키·큐·in-flight | [Redis 설계와 검증](docs/design/redis.md) |
+| Bridge 발행·Kafka 토픽·Consumer·DLQ | [Kafka 설계와 검증](docs/design/kafka.md) · [DLQ 재처리](docs/runbooks/dlq-replay.md) |
+| 인프라·배포·API/워커 역할 | [운영 가이드](ops/README.md) |
+| 부하 계측·지표 수집·판정 | [정합성 하네스](stress-test/harness/README.md) · [부하 테스트 가이드](stress-test/TEST_GUIDE.md) |
 
 ## 실험과 판정
 
