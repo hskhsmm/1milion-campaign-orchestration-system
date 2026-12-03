@@ -4,6 +4,7 @@ set -euo pipefail
 source ./run.env
 export CAMPAIGN_ID TOTAL_REQUESTS MAX_VUS DURATION BASE_URL
 export CONFIRM_BASE_URL_OVERRIDE=true LOG_EVERY=0
+export K6_LOG_FORMAT=raw
 export K6_SUMMARY_EXPORT="$PWD/k6-summary.json"
 export K6_SUMMARY_TREND_STATS='avg,med,min,max,p(95),p(99)'
 
@@ -61,7 +62,7 @@ date +%s > load-start
 (
   exec k6 run -e BASE_URL="$BASE_URL" -e CAMPAIGN_ID="$CAMPAIGN_ID" \
     -e TOTAL_REQUESTS="$TOTAL_REQUESTS" -e MAX_VUS="$MAX_VUS" -e DURATION="$DURATION" \
-    -e LOG_EVERY=0 "$LOADGEN_REPO/stress-test/k6-load-test.js"
+    -e LOG_EVERY=0 -e LATENCY_SAMPLE_EVERY=1000 "$LOADGEN_REPO/stress-test/k6-load-test.js"
 ) > k6-run.log 2>&1 &
 load_pid=$!
 

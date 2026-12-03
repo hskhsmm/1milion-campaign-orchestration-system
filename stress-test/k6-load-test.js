@@ -14,6 +14,7 @@ const MAX_VUS = parseInt(__ENV.MAX_VUS) || 5000;     // 최대 가상 사용자 
 const TOTAL_REQUESTS = parseInt(__ENV.TOTAL_REQUESTS) || 30000; // 총 요청 수
 const USER_ID_OFFSET = parseInt(__ENV.USER_ID_OFFSET || '0', 10);
 const LOG_EVERY = parseInt(__ENV.LOG_EVERY || '10000', 10);
+const LATENCY_SAMPLE_EVERY = parseInt(__ENV.LATENCY_SAMPLE_EVERY || '0', 10);
 const REQUEST_TIMEOUT = __ENV.REQUEST_TIMEOUT || '30s';
 
 console.log(`[k6] total=${TOTAL_REQUESTS}, maxVUs=${MAX_VUS}, maxDuration=${DURATION * 2}s`);
@@ -62,6 +63,16 @@ export default function () {
     payload,
     params
   );
+
+  // 소량 표본으로 지연 상승 시각을 살핀다. 전체 요청의 백분위는 k6 summary를 사용한다.
+  if (LATENCY_SAMPLE_EVERY > 0 && exec.scenario.iterationInTest % LATENCY_SAMPLE_EVERY === 0) {
+    const { duration, waiting, blocked, connecting, tls_handshaking } = response.timings;
+    console.log('LATENCY_SAMPLE ' + JSON.stringify({
+      end_epoch_ms: Date.now(), status: response.status,
+      duration_ms: duration, waiting_ms: waiting, blocked_ms: blocked,
+      connecting_ms: connecting, tls_handshaking_ms: tls_handshaking,
+    }));
+  }
 
   // 응답 검증 (v2: 202 Accepted 반환)
   check(response, {
