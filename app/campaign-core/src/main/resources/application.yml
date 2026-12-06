@@ -70,6 +70,12 @@ management:
 bridge:
   claim-batch-size: 1
 
+# Consumer 참여 이력 INSERT만 READ COMMITTED로 실행 (다른 DB 작업은 기본 격리 수준 그대로).
+# 중복(Bridge reclaim 재발행·Kafka 재전송)이 묶음 맨 앞에 올 때 나는 데드락을 없앤다.
+# 켜기 전 확인: binlog가 켜져 있으면 binlog_format이 ROW 또는 MIXED여야 한다(STATEMENT면 INSERT 거부).
+consumer:
+  insert-read-committed: false
+
 # 배치 작업 설정
 batch:
   aggregation:

@@ -113,6 +113,9 @@ public class KafkaConfig {
         // 성능 최적화를 위해 한 번에 여러 레코드를 가져오도록 설정 (프로필별로 조정 가능)
         configProps.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, consumerMaxPollRecords);
         configProps.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false); // 수동 커밋 (처리 완료 후 커밋)
+        // 커밋 오프셋이 없을 때(파티션 증설, 새 그룹, 오프셋 만료) 기본값 latest는 그 사이 메시지를 건너뛰어 유실된다.
+        // 처음부터 읽고 중복은 DB unique 키(ON DUPLICATE KEY)로 흡수한다. 이 팩토리는 spring.kafka.consumer.*를 읽지 않으므로 여기서 고정한다.
+        configProps.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         configProps.put(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, consumerMaxPollIntervalMs);
         configProps.put(ConsumerConfig.SESSION_TIMEOUT_MS_CONFIG, consumerSessionTimeoutMs);
 
