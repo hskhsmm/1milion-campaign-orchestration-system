@@ -69,6 +69,8 @@ management:
 # Bridge Queue → in-flight claim 묶음 크기 (1~50). 1은 기존 단건 Lua 경로. 범위 밖이면 기동 실패.
 bridge:
   claim-batch-size: 1
+  # true면 Bridge(claim·ACK·Queue 조회)가 API와 다른 전용 Redis 연결·I/O 스레드를 쓴다. 기본은 공용.
+  dedicated-redis-connection: false
 
 # Consumer 참여 이력 INSERT만 READ COMMITTED로 실행 (다른 DB 작업은 기본 격리 수준 그대로).
 # 중복(Bridge reclaim 재발행·Kafka 재전송)이 묶음 맨 앞에 올 때 나는 데드락을 없앤다.
