@@ -338,6 +338,29 @@ class ParticipationEventConsumerTest {
         return statement;
     }
 
+    @Test
+    @DisplayName("READ COMMITTED 켬: 빌린 연결로 저장한 건도 접수 → DB 지연을 기록한다")
+    void readCommittedInsert_recordsAcceptToDbLatency() throws Exception {
+        ReflectionTestUtils.setField(consumer, "insertReadCommitted", true);
+        List<ConsumerRecord<String, String>> records = givenValidRecords(2);
+        long acceptedAt = System.currentTimeMillis() - 1_500;
+        for (ConsumerRecord<String, String> record : records) {
+            jsonMapper.readValue(record.value(), ParticipationEvent.class).setAcceptedAt(acceptedAt);
+        }
+        Connection connection = mock(Connection.class);
+        PreparedStatement statement = givenBatchConnection(connection);
+        when(statement.executeBatch()).thenReturn(new int[]{1, 1});
+        givenBorrowedConnection(connection);
+
+        consumer.consumeParticipationEvent(records, acknowledgment);
+
+        verify(acknowledgment).acknowledge();
+        io.micrometer.core.instrument.Timer timer =
+                meterRegistry.get(io.eventdriven.campaign.application.event.AcceptLatency.ACCEPT_TO_DB).timer();
+        assertThat(timer.count()).isEqualTo(2L);
+        assertThat(timer.max(java.util.concurrent.TimeUnit.MILLISECONDS)).isGreaterThanOrEqualTo(1_500D);
+    }
+
     @SuppressWarnings("unchecked")
     private void givenBorrowedConnection(Connection connection) {
         // 실제 JdbcTemplate.execute처럼 콜백에 연결을 넘기고, 콜백 예외는 DataAccessException으로 바꾼다.

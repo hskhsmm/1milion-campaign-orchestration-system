@@ -144,7 +144,8 @@ public class RedisStockService {
             List.of(getActiveFlagKey(campaignId), getStockKey(campaignId), getTotalKey(campaignId), getQueueKey(campaignId), getParticipatedKey(campaignId, userId)),
             String.valueOf(MAX_QUEUE_SIZE),
             String.valueOf(campaignId),
-            String.valueOf(userId)
+            String.valueOf(userId),
+            String.valueOf(System.currentTimeMillis())
         );
         if (result == null || result.size() < 2) {
             throw new IllegalStateException("checkDecrEnqueue 스크립트 오류. campaignId=" + campaignId);
