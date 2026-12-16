@@ -34,6 +34,9 @@ resource "aws_lb_target_group" "api_8080" {
   vpc_id      = aws_vpc.main.id
   target_type = "instance"
 
+  # 새 타깃이 받는 요청 몫을 이 시간 동안 선형으로 늘린다. 기본 0 = 끔. 효과와 대가는 variables.tf 설명 참고.
+  slow_start = var.alb_slow_start_seconds
+
   health_check {
     enabled             = true
     path                = "/actuator/health"

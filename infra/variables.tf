@@ -36,3 +36,20 @@ variable "alb_enabled" {
   type        = bool
   default     = true
 }
+
+variable "alb_slow_start_seconds" {
+  description = <<-EOT
+    앱 대상 그룹 slow start 시간(초). 0이면 끔, 켤 때는 30~900(AWS 허용 범위).
+    켜면 헬스는 통과했지만 JIT 예열 전인 새 서버가 바로 1/N 몫을 받아 생기는 꼬리 지연이 줄어든다
+    (2026-11-24 JIT 보고서: 60초에서 콜드 1대 투입 시 k6 p95 31% 단축). 대신 그동안 기존 서버가 더 받아
+    기존 서버 평균 지연과 투입 1분의 p50이 오른다. 과부하 해소용 scale-out에서는 새 서버가 제 몫을 받기까지 늦어진다.
+    측정한 값은 60뿐이다.
+  EOT
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.alb_slow_start_seconds == 0 || (var.alb_slow_start_seconds >= 30 && var.alb_slow_start_seconds <= 900)
+    error_message = "alb_slow_start_seconds는 0(끔) 또는 30~900이어야 합니다."
+  }
+}

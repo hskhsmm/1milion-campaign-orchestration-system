@@ -7,6 +7,7 @@ import io.micrometer.core.instrument.Timer;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -44,6 +45,12 @@ public class BridgeQueueService {
     private final Counter ackNotFound;
     private final Counter ackError;
     private final DistributionSummary ackBatchSize;
+
+    /** Bridge 전용 연결 설정(bridge.dedicated-redis-connection)에 따라 공용 또는 전용 연결을 쓴다. */
+    @Autowired
+    public BridgeQueueService(BridgeRedisConnection bridgeRedisConnection, MeterRegistry registry) {
+        this(bridgeRedisConnection.template(), registry);
+    }
 
     public BridgeQueueService(RedisTemplate<String, String> redisTemplate, MeterRegistry registry) {
         this.redisTemplate = redisTemplate;

@@ -6,6 +6,7 @@ import io.eventdriven.campaign.api.controller.ConsistencyRecoveryController;
 import io.eventdriven.campaign.api.controller.DlqReplayController;
 import io.eventdriven.campaign.api.controller.ParticipationController;
 import io.eventdriven.campaign.application.bridge.BridgeQueueService;
+import io.eventdriven.campaign.application.bridge.BridgeRedisConnection;
 import io.eventdriven.campaign.application.bridge.ParticipationBridge;
 import io.eventdriven.campaign.application.consumer.ParticipationEventConsumer;
 import io.eventdriven.campaign.application.scheduler.QueueMetricsScheduler;
@@ -78,6 +79,7 @@ class CampaignRoleTest {
             .withBean(DlqMessageService.class, () -> mock(DlqMessageService.class))
             .withBean(RedisStockService.class, () -> mock(RedisStockService.class))
             .withBean(BridgeQueueService.class, () -> mock(BridgeQueueService.class))
+            .withBean(BridgeRedisConnection.class, () -> mock(BridgeRedisConnection.class))
             .withBean(RedisTemplate.class, () -> mock(RedisTemplate.class))
             .withBean(JdbcTemplate.class, () -> mock(JdbcTemplate.class))
             .withBean(JsonMapper.class, () -> mock(JsonMapper.class))

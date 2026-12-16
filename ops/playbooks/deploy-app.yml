@@ -37,6 +37,8 @@
       BRIDGE_CLAIM_BATCH_SIZE: "/batch-kafka/prod/BRIDGE_CLAIM_BATCH_SIZE"
       # 선택. 없으면 false. true면 Consumer INSERT만 READ COMMITTED (RDS binlog_format이 STATEMENT가 아닐 때만).
       CONSUMER_INSERT_READ_COMMITTED: "/batch-kafka/prod/CONSUMER_INSERT_READ_COMMITTED"
+      # 선택. 없으면 기본 false(API와 같은 Redis 연결). true면 Bridge 전용 연결.
+      BRIDGE_DEDICATED_REDIS_CONNECTION: "/batch-kafka/prod/BRIDGE_DEDICATED_REDIS_CONNECTION"
     deploy_required_env_keys:
       - SPRING_DATASOURCE_URL
       - SPRING_DATASOURCE_USERNAME
