@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 class CollectLatencyTest(unittest.TestCase):
-    def collect(self, values):
+    def collect(self, values, drained=True):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             harness = Path(__file__).resolve().parents[1]
@@ -17,6 +17,7 @@ class CollectLatencyTest(unittest.TestCase):
             (root / "campaign-id").write_text("1")
             (root / "run.json").write_text('{"run_id":"test"}')
             (root / "apps-before.txt").write_text("no-instance")
+            (root / "drain-response.json").write_text(json.dumps({"drained": drained}))
             (root / "latency-response.json").write_text(json.dumps({
                 "status": "success",
                 "data": {"result": [{"values": values}]},
@@ -29,13 +30,14 @@ ssm_run() {
     *"/load-start"*) echo 100 ;;
     *"/load-end"*) echo 110 ;;
     *"/drain-end"*) echo 130 ;;
+    *"/drain.json"*) cat drain-response.json ;;
     *"/k6-exit"*) echo 0 ;;
     *) echo '{}' ;;
   esac
 }
 ssm_fetch() {
   case "$3" in
-    */load_api_p9[59]_ms.json) cp latency-response.json "$3" ;;
+    */load_api_p9[59]_ms.json|*/accept_to_*_seconds.json) cp latency-response.json "$3" ;;
     */k6-run.log) echo 'LATENCY_SAMPLE {"status":202}' > "$3" ;;
     *) echo '{"status":"success","data":{"result":[{"values":[[100,"0"]]}]}}' > "$3" ;;
   esac
@@ -61,10 +63,27 @@ APP_ASG=app WORKER_ASG=worker ALB_NAME=example LAG=lag LOADGEN_PATH=/bin LOADGEN
             self.assertTrue(set(errors).isdisjoint(integrity_errors))
             self.assertIn("load_api_p95_ms\t100\t110\t10\t", (root / "prometheus/queries.tsv").read_text())
             self.assertIn("api_p95_ms\t100\t130\t10\t", (root / "prometheus/queries.tsv").read_text())
+            for stage in ("publish", "db"):
+                for percentile in (95, 99):
+                    self.assertIn(
+                        f"accept_to_{stage}_p{percentile}_seconds\t100\t130\t10\t",
+                        (root / "prometheus/queries.tsv").read_text(),
+                    )
             return errors
 
     def test_nonfinite_only_is_missing(self):
-        self.assertEqual(["load-api-p95", "load-api-p99"], self.collect([[100, "NaN"], [110, "+Inf"]]))
+        self.assertEqual(
+            ["load-api-p95", "load-api-p99", "accept-to-publish-p95", "accept-to-publish-p99",
+             "accept-to-db-p95", "accept-to-db-p99"],
+            self.collect([[100, "NaN"], [110, "+Inf"]]),
+        )
 
     def test_finite_value_with_initial_nan_is_accepted(self):
         self.assertEqual([], self.collect([[100, "NaN"], [110, "12.5"]]))
+
+
+    def test_unconfirmed_drain_keeps_values_and_marks_partial(self):
+        self.assertEqual(
+            ["accept-latency-partial: drain unconfirmed; observed until drain-end"],
+            self.collect([[100, "12.5"]], drained=None),
+        )

@@ -35,6 +35,7 @@ bash stress-test/harness/run.sh
 | `latency/alb-target-response-time.json` | 시험에 사용한 ALB의 60초 단위 TargetResponseTime p95/p99(초). ALB가 대상으로 요청을 보낸 뒤 응답 헤더가 시작될 때까지 |
 | `prometheus/load_api_p95_ms.json`, `load_api_p99_ms.json` | 앱의 참여 202 응답 지연(ms). 직전 1분으로 계산하고 10초 간격으로 조회 |
 | `prometheus/tomcat_busy_threads_by_instance.json` | 인스턴스별 사용 중인 Tomcat 스레드(개), 10초 간격. 이 지표에는 새 앱 설정이 필요 |
+| `prometheus/accept_to_{publish,db}_p{95,99}_seconds.json` | 접수 → Kafka 발행 성공 및 접수 → DB 저장 후 ACK 요청의 p95/p99(초). 직전 1분으로 계산하고, 부하 시작부터 배출 대기 종료까지 10초 간격으로 조회. 배출이 확인되지 않으면 `latency/collect-errors.txt`에 `accept-latency-partial`로 기록 |
 
 CloudWatch의 첫·마지막 분과 Prometheus의 첫 1분은 부하 구간 바깥을 일부 포함할 수 있다. ALB는 다른 경로의 요청도 포함하고, k6 표본은 전체 요청의 백분위가 아니다. 지연이 오르는 시각을 비교해 조사 범위를 좁힌다. **서로 다른 p95의 차이를 Tomcat 앞단 대기 시간으로 계산할 수 없다.**
 
