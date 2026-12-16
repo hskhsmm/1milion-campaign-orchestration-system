@@ -2,6 +2,7 @@ package io.eventdriven.campaign.application.consumer;
 
 import io.eventdriven.campaign.config.CampaignRole;
 import io.eventdriven.campaign.application.event.DlqEventPayload;
+import io.eventdriven.campaign.application.event.AcceptLatency;
 import io.eventdriven.campaign.application.event.ParticipationEvent;
 import io.eventdriven.campaign.application.service.DlqMessageService;
 import io.eventdriven.campaign.application.service.SlackNotificationService;
@@ -91,8 +92,9 @@ public class ParticipationEventConsumer {
         parseRecords(records, events, dlqPayloads, origins);
 
         int storedCount = 0;
+        List<ParticipationEvent> storedEvents = new ArrayList<>(events.size());
         if (!events.isEmpty()) {
-            storedCount = storeEvents(events, dlqPayloads, origins);
+            storedCount = storeEvents(events, dlqPayloads, origins, storedEvents);
             long dbProcessingNanos = System.nanoTime() - batchStartNanos;
             recordDbProcessingLatency(dbProcessingNanos);
 
@@ -114,21 +116,36 @@ public class ParticipationEventConsumer {
         }
 
         acknowledgment.acknowledge();
+        recordAcceptToDbLatency(storedEvents);
+    }
+
+    // 재전달(nack)된 배치는 저장에 성공한 회차에서만 기록된다. Bridge 재발행 사본은 사본마다 한 번씩 기록된다.
+    private void recordAcceptToDbLatency(List<ParticipationEvent> storedEvents) {
+        if (storedEvents.isEmpty()) {
+            return;
+        }
+        Timer timer = AcceptLatency.timer(meterRegistry, AcceptLatency.ACCEPT_TO_DB,
+                "Time from API Redis acceptance to participation_history stored and offset ack requested");
+        long now = System.currentTimeMillis();
+        for (ParticipationEvent event : storedEvents) {
+            AcceptLatency.record(timer, event.getAcceptedAt(), now);
+        }
     }
 
     /**
      * @return 참여 이력에 저장된(이미 있던 중복 포함) 이벤트 수. 메시지 탓이 아닌 DB 실패면 RETRY_REQUIRED.
      */
     private int storeEvents(List<ParticipationEvent> events, List<DlqEventPayload> dlqPayloads,
-            java.util.Map<ParticipationEvent, ConsumerRecord<String,String>> origins) {
+            java.util.Map<ParticipationEvent, ConsumerRecord<String,String>> origins,
+            List<ParticipationEvent> storedEvents) {
         if (!insertReadCommitted) {
-            return storeEvents(jdbcTemplate, events, dlqPayloads, origins);
+            return storeEvents(jdbcTemplate, events, dlqPayloads, origins, storedEvents);
         }
         try {
             // 연결 하나를 빌려 이 연결의 격리 수준만 바꾼다. 반납할 때 Hikari가 풀 기본값으로 되돌린다.
             Integer stored = jdbcTemplate.execute((ConnectionCallback<Integer>) connection -> {
                 connection.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
-                return storeEvents(singleConnectionTemplate(connection), events, dlqPayloads, origins);
+                return storeEvents(singleConnectionTemplate(connection), events, dlqPayloads, origins, storedEvents);
             });
             return stored == null ? RETRY_REQUIRED : stored;
         } catch (Exception e) {
@@ -145,7 +162,8 @@ public class ParticipationEventConsumer {
     }
 
     private int storeEvents(JdbcTemplate jdbc, List<ParticipationEvent> events, List<DlqEventPayload> dlqPayloads,
-            java.util.Map<ParticipationEvent, ConsumerRecord<String,String>> origins) {
+            java.util.Map<ParticipationEvent, ConsumerRecord<String,String>> origins,
+            List<ParticipationEvent> storedEvents) {
         try {
             // 같은 (campaign_id, user_id)가 한 배치에 두 번 오면(Bridge 재발행 사본이 원본과 같은 poll에 든 경우)
             // rewriteBatchedStatements=true로 합쳐진 한 INSERT 안에서 방금 만든 행에 ON DUPLICATE KEY UPDATE id = id가
@@ -166,6 +184,7 @@ public class ParticipationEventConsumer {
                         inBatchDuplicates, events.size());
             }
             jdbc.batchUpdate(INSERT_SUCCESS_SQL, batchArgs);
+            storedEvents.addAll(events);
             return events.size();
         } catch (DataIntegrityViolationException batchException) {
             log.warn("Batch insert hit a data integrity violation. Isolating rows. count={}",
@@ -181,6 +200,7 @@ public class ParticipationEventConsumer {
         for (ParticipationEvent event : events) {
             try {
                 jdbc.update(INSERT_SUCCESS_SQL, event.getCampaignId(), event.getUserId(), event.getSequence());
+                storedEvents.add(event);
                 storedCount++;
             } catch (DataIntegrityViolationException e) {
                 log.warn("Insert rejected by data integrity. Sending to DLQ. campaignId={}, userId={}, sequence={}",

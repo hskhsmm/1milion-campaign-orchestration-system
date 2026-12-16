@@ -1,5 +1,6 @@
 package io.eventdriven.campaign.application.bridge;
 
+import io.eventdriven.campaign.application.event.AcceptLatency;
 import io.eventdriven.campaign.application.event.ParticipationEvent;
 import io.eventdriven.campaign.application.service.RedisStockService;
 import io.eventdriven.campaign.config.KafkaConfig;
@@ -19,6 +20,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,8 +54,9 @@ class ParticipationBridgeDeliveryWindowTest {
         BridgeQueueService.Claim claim = new BridgeQueueService.Claim(91L, "token|" + MESSAGE, MESSAGE);
         when(bridgeQueueService.claim(91L)).thenReturn(claim, (BridgeQueueService.Claim) null);
         when(redisStockService.isActive(91L)).thenReturn(true);
-        when(jsonMapper.readValue(MESSAGE, ParticipationEvent.class))
-                .thenReturn(new ParticipationEvent(91L, 7L, 1L));
+        ParticipationEvent accepted = new ParticipationEvent(91L, 7L, 1L);
+        accepted.setAcceptedAt(System.currentTimeMillis() - 250);
+        when(jsonMapper.readValue(MESSAGE, ParticipationEvent.class)).thenReturn(accepted);
 
         CompletableFuture<SendResult<String, String>> unacknowledged = new CompletableFuture<>();
         when(kafkaTemplate.send(KafkaConfig.TOPIC_NAME, "7", MESSAGE)).thenReturn(unacknowledged);
@@ -67,8 +70,13 @@ class ParticipationBridgeDeliveryWindowTest {
         assertThat(unacknowledged).isNotDone();
         verify(bridgeQueueService, never()).acknowledge(claim);
         assertThat(meterRegistry.find("bridge.messages.published").counter()).isNull();
+        assertThat(meterRegistry.get(AcceptLatency.ACCEPT_TO_PUBLISH).timer().count()).isZero();
         unacknowledged.complete(null);
         verify(bridgeQueueService).acknowledge(claim);
+        // 접수 → Kafka 발행 성공 지연은 발행이 성공한 뒤에만 기록한다.
+        assertThat(meterRegistry.get(AcceptLatency.ACCEPT_TO_PUBLISH).timer().count()).isEqualTo(1L);
+        assertThat(meterRegistry.get(AcceptLatency.ACCEPT_TO_PUBLISH).timer().max(TimeUnit.MILLISECONDS))
+                .isGreaterThanOrEqualTo(250D);
     }
 
     @Test
@@ -95,6 +103,7 @@ class ParticipationBridgeDeliveryWindowTest {
         verify(bridgeQueueService, never()).acknowledge(claim);
         assertThat(meterRegistry.find("bridge.claims.ack.rejected").counter()).isNull();
         assertThat(meterRegistry.find("bridge.messages.published").counter()).isNull();
+        assertThat(meterRegistry.get(AcceptLatency.ACCEPT_TO_PUBLISH).timer().count()).isZero();
     }
 
     @Test
