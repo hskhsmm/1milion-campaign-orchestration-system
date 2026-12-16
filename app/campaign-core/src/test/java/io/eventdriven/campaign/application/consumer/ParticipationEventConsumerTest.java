@@ -15,7 +15,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.mockito.InOrder;
+import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import org.springframework.kafka.support.Acknowledgment;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -28,9 +35,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -242,6 +252,102 @@ class ParticipationEventConsumerTest {
         verify(dlqMessageService, never()).publishAndStore(any());
         assertThat(meterRegistry.get("consumer.batch.in_batch_duplicates").counter().count()).isEqualTo(1D);
         assertThat(meterRegistry.get("consumer.db.committed").counter().count()).isEqualTo(3D);
+    }
+
+    @Test
+    @DisplayName("READ COMMITTED 켬: 빌린 연결 하나에만 격리 수준을 걸고 그 연결로 묶음 INSERT한 뒤 ACK한다")
+    void readCommittedInsert_setsIsolationOnBorrowedConnectionOnly() throws Exception {
+        ReflectionTestUtils.setField(consumer, "insertReadCommitted", true);
+        List<ConsumerRecord<String, String>> records = givenValidRecords(3);
+        Connection connection = mock(Connection.class);
+        PreparedStatement statement = givenBatchConnection(connection);
+        when(statement.executeBatch()).thenReturn(new int[]{1, 1, 1});
+        givenBorrowedConnection(connection);
+
+        consumer.consumeParticipationEvent(records, acknowledgment);
+
+        InOrder order = inOrder(connection, statement);
+        order.verify(connection).setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
+        order.verify(connection).prepareStatement(contains("ON DUPLICATE KEY UPDATE id = id"));
+        order.verify(statement).executeBatch();
+        verify(statement, times(3)).addBatch();
+        verify(connection, never()).close(); // 반납은 바깥 JdbcTemplate(Hikari)이 한다
+        verify(jdbcTemplate, never()).batchUpdate(anyString(), anyList());
+        verify(acknowledgment).acknowledge();
+        assertThat(meterRegistry.get("consumer.db.committed").counter().count()).isEqualTo(3D);
+    }
+
+    @Test
+    @DisplayName("READ COMMITTED 켬: 연결을 못 빌리면 DLQ 없이 배치 전체를 nack한다")
+    void readCommittedInsert_connectionFailureNacks() throws Exception {
+        ReflectionTestUtils.setField(consumer, "insertReadCommitted", true);
+        List<ConsumerRecord<String, String>> records = givenValidRecords(2);
+        when(jdbcTemplate.execute(any(ConnectionCallback.class)))
+                .thenThrow(new CannotGetJdbcConnectionException("db unavailable"));
+
+        consumer.consumeParticipationEvent(records, acknowledgment);
+
+        verify(acknowledgment).nack(eq(0), any(Duration.class));
+        verify(acknowledgment, never()).acknowledge();
+        verify(dlqMessageService, never()).publishAndStore(any());
+        assertThat(meterRegistry.get("consumer.batch.retried").tag("reason", "db_failure").counter().count())
+                .isEqualTo(1D);
+    }
+
+    @Test
+    @DisplayName("READ COMMITTED 켬: 묶음 INSERT가 데드락이면 건별 처리 없이 nack한다")
+    void readCommittedInsert_deadlockNacksWithoutRowFallback() throws Exception {
+        ReflectionTestUtils.setField(consumer, "insertReadCommitted", true);
+        List<ConsumerRecord<String, String>> records = givenValidRecords(2);
+        Connection connection = mock(Connection.class);
+        PreparedStatement statement = givenBatchConnection(connection);
+        when(statement.executeBatch()).thenThrow(new SQLException("Deadlock found", "40001", 1213));
+        givenBorrowedConnection(connection);
+
+        consumer.consumeParticipationEvent(records, acknowledgment);
+
+        verify(connection, times(1)).prepareStatement(anyString()); // 건별 INSERT로 넘어가지 않음
+        verify(acknowledgment).nack(eq(0), any(Duration.class));
+        verify(dlqMessageService, never()).publishAndStore(any());
+    }
+
+    @Test
+    @DisplayName("READ COMMITTED 켬: 격리 수준 설정이 실패하면 INSERT 없이 nack한다")
+    void readCommittedInsert_isolationFailureNacks() throws Exception {
+        ReflectionTestUtils.setField(consumer, "insertReadCommitted", true);
+        List<ConsumerRecord<String, String>> records = givenValidRecords(2);
+        Connection connection = mock(Connection.class);
+        doThrow(new SQLException("isolation not allowed")).when(connection)
+                .setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
+        givenBorrowedConnection(connection);
+
+        consumer.consumeParticipationEvent(records, acknowledgment);
+
+        verify(connection, never()).prepareStatement(anyString());
+        verify(acknowledgment).nack(eq(0), any(Duration.class));
+        verify(dlqMessageService, never()).publishAndStore(any());
+    }
+
+    private PreparedStatement givenBatchConnection(Connection connection) throws SQLException {
+        DatabaseMetaData metaData = mock(DatabaseMetaData.class);
+        PreparedStatement statement = mock(PreparedStatement.class);
+        when(connection.getMetaData()).thenReturn(metaData);
+        when(metaData.supportsBatchUpdates()).thenReturn(true);
+        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        when(statement.getConnection()).thenReturn(connection);
+        return statement;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void givenBorrowedConnection(Connection connection) {
+        // 실제 JdbcTemplate.execute처럼 콜백에 연결을 넘기고, 콜백 예외는 DataAccessException으로 바꾼다.
+        when(jdbcTemplate.execute(any(ConnectionCallback.class))).thenAnswer(invocation -> {
+            try {
+                return ((ConnectionCallback<Object>) invocation.getArgument(0)).doInConnection(connection);
+            } catch (SQLException e) {
+                throw new org.springframework.jdbc.UncategorizedSQLException("test", null, e);
+            }
+        });
     }
 
     private List<ConsumerRecord<String, String>> givenValidRecords(int count) throws Exception {

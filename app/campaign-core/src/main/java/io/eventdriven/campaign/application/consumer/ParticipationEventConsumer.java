@@ -15,12 +15,15 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.sql.Connection;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -47,6 +50,16 @@ public class ParticipationEventConsumer {
 
     @Value("${kafka.consumer.retry-backoff-ms:1000}")
     private long retryBackoffMs;
+
+    /**
+     * 참여 이력 INSERT만 READ COMMITTED로 실행한다. 앱의 다른 DB 작업(정합성 복구·DLQ 재처리·집계)은 기본 격리 수준 그대로다.
+     * REPEATABLE READ에서는 이미 저장된 행이 묶음 INSERT 맨 앞에 오면 PRIMARY 끝 틈(supremum)에 X 잠금이 남고,
+     * 동시에 끝에 행을 붙이는 다른 묶음의 insert intention과 순환해 데드락이 난다(Bridge reclaim 재발행·Kafka 재전송 중복).
+     * READ COMMITTED에서는 이 틈 잠금이 없다. 중복 판정은 고유 키 잠금이라 격리 수준과 무관하다.
+     * 전제: binlog가 켜져 있으면 binlog_format이 ROW 또는 MIXED여야 한다(STATEMENT면 INSERT가 거부된다).
+     */
+    @Value("${consumer.insert-read-committed:false}")
+    private boolean insertReadCommitted;
 
     // 중복만 무시한다. INSERT IGNORE는 FK·NOT NULL 위반까지 경고로 바꿔 성공처럼 보이게 한다.
     private static final String INSERT_SUCCESS_SQL =
@@ -108,6 +121,31 @@ public class ParticipationEventConsumer {
      */
     private int storeEvents(List<ParticipationEvent> events, List<DlqEventPayload> dlqPayloads,
             java.util.Map<ParticipationEvent, ConsumerRecord<String,String>> origins) {
+        if (!insertReadCommitted) {
+            return storeEvents(jdbcTemplate, events, dlqPayloads, origins);
+        }
+        try {
+            // 연결 하나를 빌려 이 연결의 격리 수준만 바꾼다. 반납할 때 Hikari가 풀 기본값으로 되돌린다.
+            Integer stored = jdbcTemplate.execute((ConnectionCallback<Integer>) connection -> {
+                connection.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
+                return storeEvents(singleConnectionTemplate(connection), events, dlqPayloads, origins);
+            });
+            return stored == null ? RETRY_REQUIRED : stored;
+        } catch (Exception e) {
+            // 연결 획득·격리 수준 설정 실패. 메시지 탓이 아니므로 DLQ로 보내지 않는다.
+            log.error("Consumer DB connection setup failed. Retrying batch. count={}", events.size(), e);
+            return RETRY_REQUIRED;
+        }
+    }
+
+    private JdbcTemplate singleConnectionTemplate(Connection connection) {
+        JdbcTemplate template = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+        template.setExceptionTranslator(jdbcTemplate.getExceptionTranslator());
+        return template;
+    }
+
+    private int storeEvents(JdbcTemplate jdbc, List<ParticipationEvent> events, List<DlqEventPayload> dlqPayloads,
+            java.util.Map<ParticipationEvent, ConsumerRecord<String,String>> origins) {
         try {
             // 같은 (campaign_id, user_id)가 한 배치에 두 번 오면(Bridge 재발행 사본이 원본과 같은 poll에 든 경우)
             // rewriteBatchedStatements=true로 합쳐진 한 INSERT 안에서 방금 만든 행에 ON DUPLICATE KEY UPDATE id = id가
@@ -127,7 +165,7 @@ public class ParticipationEventConsumer {
                 log.warn("Dropped in-batch duplicate participation events before insert. duplicates={}, batch={}",
                         inBatchDuplicates, events.size());
             }
-            jdbcTemplate.batchUpdate(INSERT_SUCCESS_SQL, batchArgs);
+            jdbc.batchUpdate(INSERT_SUCCESS_SQL, batchArgs);
             return events.size();
         } catch (DataIntegrityViolationException batchException) {
             log.warn("Batch insert hit a data integrity violation. Isolating rows. count={}",
@@ -142,7 +180,7 @@ public class ParticipationEventConsumer {
         int storedCount = 0;
         for (ParticipationEvent event : events) {
             try {
-                jdbcTemplate.update(INSERT_SUCCESS_SQL, event.getCampaignId(), event.getUserId(), event.getSequence());
+                jdbc.update(INSERT_SUCCESS_SQL, event.getCampaignId(), event.getUserId(), event.getSequence());
                 storedCount++;
             } catch (DataIntegrityViolationException e) {
                 log.warn("Insert rejected by data integrity. Sending to DLQ. campaignId={}, userId={}, sequence={}",
