@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 class CollectLatencyTest(unittest.TestCase):
-    def collect(self, values):
+    def collect(self, values, drained=True):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             harness = Path(__file__).resolve().parents[1]
@@ -17,6 +17,7 @@ class CollectLatencyTest(unittest.TestCase):
             (root / "campaign-id").write_text("1")
             (root / "run.json").write_text('{"run_id":"test"}')
             (root / "apps-before.txt").write_text("no-instance")
+            (root / "drain-response.json").write_text(json.dumps({"drained": drained}))
             (root / "latency-response.json").write_text(json.dumps({
                 "status": "success",
                 "data": {"result": [{"values": values}]},
@@ -29,6 +30,7 @@ ssm_run() {
     *"/load-start"*) echo 100 ;;
     *"/load-end"*) echo 110 ;;
     *"/drain-end"*) echo 130 ;;
+    *"/drain.json"*) cat drain-response.json ;;
     *"/k6-exit"*) echo 0 ;;
     *) echo '{}' ;;
   esac
@@ -78,3 +80,10 @@ APP_ASG=app WORKER_ASG=worker ALB_NAME=example LAG=lag LOADGEN_PATH=/bin LOADGEN
 
     def test_finite_value_with_initial_nan_is_accepted(self):
         self.assertEqual([], self.collect([[100, "NaN"], [110, "12.5"]]))
+
+
+    def test_unconfirmed_drain_keeps_values_and_marks_partial(self):
+        self.assertEqual(
+            ["accept-latency-partial: drain unconfirmed; observed until drain-end"],
+            self.collect([[100, "12.5"]], drained=None),
+        )

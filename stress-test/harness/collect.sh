@@ -198,7 +198,20 @@ for percentile in 95 99; do
   latency_step "load-api-p$percentile" prom_range "load_api_p${percentile}_ms" \
     "1000*histogram_quantile(0.$percentile,sum by(le)(rate(http_server_requests_seconds_bucket{$P}[1m])))" load_end_epoch true
 done
-# 202 이후에도 이벤트는 처리되므로 배출 완료까지 지연 히스토그램을 조회한다.
+# drain-end는 배출 확인과 대기 시간 초과 시 모두 기록된다.
+if ! python3 - "$EVID/drain.json" <<'PYTHON'
+import json, sys
+try:
+    with open(sys.argv[1]) as f:
+        drained = json.load(f)
+except (OSError, ValueError):
+    sys.exit(1)
+sys.exit(not (isinstance(drained, dict) and drained.get("drained") is True))
+PYTHON
+then
+  printf '%s\n' 'accept-latency-partial: drain unconfirmed; observed until drain-end' >> "$EVID/latency/collect-errors.txt"
+fi
+# 202 이후에도 이벤트는 처리되므로 배출 대기 종료까지 조회한다.
 for stage in publish db; do
   bucket="participation_accept_to_${stage}_latency_seconds_bucket"
   for percentile in 95 99; do
