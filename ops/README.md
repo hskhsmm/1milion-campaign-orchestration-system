@@ -136,6 +136,7 @@ ANSIBLE_CONFIG=./ansible.cfg ansible-playbook -i inventory/localhost.yml playboo
 | Bridge claim 묶음 SSM (선택) | `/batch-kafka/prod/BRIDGE_CLAIM_BATCH_SIZE` | Terraform 밖에서 수동 관리. 1~50, 없으면 기본 1. 바꾼 뒤 재배포해야 반영 ([계획 7장](../docs/plans/bridge-batch-claim.md)) |
 | Consumer INSERT 격리 수준 SSM (선택) | `/batch-kafka/prod/CONSUMER_INSERT_READ_COMMITTED` | Terraform 밖에서 수동 관리. `true`면 참여 이력 INSERT만 READ COMMITTED, 없으면 `false`. 켜기 전에 RDS에서 `SELECT @@binlog_format`이 `ROW` 또는 `MIXED`인지 확인. 바꾼 뒤 재배포해야 반영. 켠 상태에서 `STATEMENT`가 되면 INSERT가 거부돼 Consumer lag이 쌓인다(유실 없음). 전역 값을 되돌린 뒤 **앱을 재시작**해야 기존 연결까지 복구된다 |
 | Bridge 전용 Redis 연결 SSM (선택) | `/batch-kafka/prod/BRIDGE_DEDICATED_REDIS_CONNECTION` | Terraform 밖에서 수동 관리. `true`/`false`, 없으면 기본 `false`(API와 같은 연결). 바꾼 뒤 재배포해야 반영 ([A/B 계획](../docs/plans/instance-bridge-connection-ab.md)) |
+| ALB slow start (선택) | `aws_lb_target_group.api_8080`, 변수 `alb_slow_start_seconds` | 기본 `0`(끔), 켤 때 30~900초(측정값은 60). env-up/down은 대상 그룹을 적용하지 않으므로 `terraform apply -target=aws_lb_target_group.api_8080 -var=alb_slow_start_seconds=60`처럼 직접 적용한다. 변수 없이 전체 apply하면 0으로 돌아간다 ([JIT 예열 추적](../docs/reports/2026-11-24-jit-warmup-trace.md)) |
 
 기본 리전은 `ap-northeast-2`다.
 
