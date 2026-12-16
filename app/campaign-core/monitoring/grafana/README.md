@@ -95,17 +95,13 @@ bash app/campaign-core/monitoring/grafana/apply-provisioning.sh
 sudo docker exec grafana sh -c 'grep -n "consumer_db_committed_total" /etc/grafana/provisioning/dashboards/json/campaign.json'
 ```
 
-Grafana 화면에서 대시보드를 새로고침하면 아래 패널이 보여야 한다.
+Grafana에서 대시보드를 새로고침하면 상단 **단계별 처리량**에 HTTP 202 접수, Kafka 발행 성공, Consumer DB 처리율이 표시된다. DB 처리 카운터에는 이미 저장된 중복 이벤트가 포함되므로 최종 신규 저장 건수는 하네스의 DB 조회로 확인한다.
 
-```text
-Consumer 후단 처리량
-Consumer DB 일시 실패율
-Consumer DB commit batch size (전역 가중 평균)
-```
+- **Spring 앱 응답 지연**은 참여 202 응답의 앱 내 처리 시간을 보여준다.
+- **접수 → Kafka 발행 성공**과 **접수 → DB 반영**은 Redis 접수 시각부터의 지연이다. 각 패널에 p95와 p99를 함께 표시하며, 직전 1분의 Prometheus 히스토그램 추정치다. Explore와 같은 쿼리를 쓰며, 데이터가 없는 구간은 빈 값으로 표시된다.
+- **Redis Queue**와 **Kafka lag 합계**에서 적체 지점을 확인한다. 파티션별 lag, Hikari 커넥션 풀, Bridge 내부 계측은 접힌 상세 행에 있다. 한 그래프에서 커서를 움직이면 다른 패널에서도 같은 시각을 확인할 수 있다.
 
-Consumer 처리 패널은 보이는데 `No data`가 표시된다면 정상일 수 있다.
-
-새 Consumer 지표는 Kafka Consumer가 실제로 메시지를 처리하고 DB commit 경로를 지나야 값이 생성된다. 따라서 부하 테스트를 한 번 실행한 뒤 확인한다.
+두 백분위의 차이로 단계별 대기 시간을 계산할 수 없다. k6 클라이언트 지연과 시험 전체 정합성은 실행별 하네스 증거에서 확인한다.
 
 `redis_queue_size`는 앱 프로세스가 주기적으로 관측한 Gauge다. 캠페인 종료 직후 과거 값이 남아 있으면 실제 Redis `LLEN`, Kafka lag, DB 최종 건수를 함께 확인한다. 현재 코드는 active set에서 빠진 캠페인의 로컬 Gauge를 `0`으로 갱신한다.
 
@@ -137,7 +133,7 @@ docker-compose.prod.yml
 
 ## Bridge 병목 진단 패널
 
-Bridge Redis 호출 평균·p95 추정, Kafka send/응답 평균, claim 결과 패널을 추가했다. 아직 실환경 반영 전이다. 지표 해석·로컬 시험·AWS 재개 절차는 [Bridge 관측 가이드](../../../../docs/runbooks/bridge-observability.md), 수집식은 [PromQL 목록](../../../../stress-test/bridge-observation-queries.tsv)을 따른다. `send`와 응답 시간은 겹치므로 합산하지 않는다.
+Bridge 상세 행에 Redis 호출 평균·p95 추정, Kafka send/응답 평균, claim 결과 패널이 있다. 지표 해석·로컬 시험·AWS 재개 절차는 [Bridge 관측 가이드](../../../../docs/runbooks/bridge-observability.md), 수집식은 [PromQL 목록](../../../../stress-test/bridge-observation-queries.tsv)을 따른다. `send`와 응답 시간은 겹치므로 합산하지 않는다.
 
 ## Provisioning 파일 권한
 

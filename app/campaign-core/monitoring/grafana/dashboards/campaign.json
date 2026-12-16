@@ -1,7 +1,7 @@
 {
   "uid": "campaign-v2-monitoring",
   "title": "Campaign Orchestration System",
-  "description": "v3 파이프라인 모니터링 — API / Bridge / Queue / Consumer / Kafka / Redis",
+  "description": "참여 접수·발행·DB 처리와 지연·적체를 같은 시간축에서 확인합니다.",
   "tags": [
     "campaign",
     "v3"
@@ -16,234 +16,30 @@
   "panels": [
     {
       "id": 1,
-      "title": "API TPS (건/초)",
       "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 0,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(rate(http_server_requests_seconds_count{uri=~\"/api/campaigns.*/participation\"}[1m]))",
-          "legendFormat": "TPS"
-        }
-      ],
+      "title": "단계별 처리량 · 접수 → Kafka → DB",
+      "description": "직전 1분 평균, 모든 캠페인 합계. 202는 HTTP 접수 성공, Kafka는 발행 성공, DB 처리는 신규 저장과 이미 존재하는 중복을 포함합니다. 최종 신규 건수는 하네스의 DB 조회로 확인합니다.",
       "fieldConfig": {
         "defaults": {
           "unit": "reqps",
+          "min": 0,
           "color": {
             "mode": "palette-classic"
           },
           "custom": {
             "lineWidth": 2,
-            "fillOpacity": 10
-          }
-        }
-      },
-      "options": {
-        "tooltip": {
-          "mode": "single"
-        }
-      }
-    },
-    {
-      "id": 2,
-      "title": "API p95 응답시간",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{uri=~\"/api/campaigns.*/participation\"}[1m])) by (le))",
-          "legendFormat": "p95"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 10
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 1
-              }
-            ]
-          }
-        }
-      },
-      "options": {
-        "tooltip": {
-          "mode": "single"
-        }
-      }
-    },
-    {
-      "id": 3,
-      "title": "API p99 응답시간",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 8,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "histogram_quantile(0.99, sum(rate(http_server_requests_seconds_bucket{uri=~\"/api/campaigns.*/participation\"}[1m])) by (le))",
-          "legendFormat": "p99"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 10
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 3
-              }
-            ]
-          }
-        }
-      },
-      "options": {
-        "tooltip": {
-          "mode": "single"
-        }
-      }
-    },
-    {
-      "id": 4,
-      "title": "API 에러율 (5xx, 건/초)",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 12,
-        "y": 8,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(rate(http_server_requests_seconds_count{uri=~\"/api/campaigns.*/participation\", status=~\"5..\"}[1m])) or vector(0)",
-          "legendFormat": "5xx 에러율"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "red"
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 20
-          }
-        }
-      },
-      "options": {
-        "tooltip": {
-          "mode": "single"
-        }
-      }
-    },
-    {
-      "id": 5,
-      "title": "Bridge 드레인 속도 (건/초)",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 16,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(rate(bridge_messages_published_total[1m])) by (campaignId)",
-          "legendFormat": "캠페인 {{campaignId}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 10
+            "fillOpacity": 6
           }
         }
       },
       "options": {
         "tooltip": {
           "mode": "multi"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
         }
-      }
-    },
-    {
-      "id": 6,
-      "title": "Bridge 드레인 사이클 소요시간 (전역 평균)",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 12,
-        "y": 16,
-        "w": 12,
-        "h": 8
       },
       "targets": [
         {
@@ -251,36 +47,260 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(bridge_drain_duration_seconds_sum[1m])) / sum(rate(bridge_drain_duration_seconds_count[1m]))",
-          "legendFormat": "평균 소요시간"
+          "expr": "sum(rate(http_server_requests_seconds_count{uri=~\"/api/campaigns.*/participation\",status=\"202\"}[1m]))",
+          "legendFormat": "접수 202",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(bridge_messages_published_total[1m]))",
+          "legendFormat": "Kafka 발행 성공",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(consumer_db_committed_total[1m]))",
+          "legendFormat": "Consumer DB 처리",
+          "refId": "C"
         }
       ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Spring 앱 응답 지연 · 202",
+      "description": "Spring 앱에서 관측한 참여 202 응답의 직전 1분 p95·p99입니다. k6 클라이언트 응답 시간은 하네스 결과에서 확인합니다.",
       "fieldConfig": {
         "defaults": {
           "unit": "s",
+          "min": 0,
           "color": {
             "mode": "palette-classic"
           },
           "custom": {
             "lineWidth": 2,
-            "fillOpacity": 10
+            "fillOpacity": 6
           }
         }
       },
       "options": {
         "tooltip": {
-          "mode": "single"
+          "mode": "multi"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
         }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri=~\"/api/campaigns.*/participation\",status=\"202\"}[1m])))",
+          "legendFormat": "p95",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{uri=~\"/api/campaigns.*/participation\",status=\"202\"}[1m])))",
+          "legendFormat": "p99",
+          "refId": "B"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "참여 API 응답 · 429 및 5xx",
+      "description": "직전 1분 초당 응답 건수. 429는 제한 응답, 5xx는 서버 오류입니다.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6
+          }
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(http_server_requests_seconds_count{uri=~\"/api/campaigns.*/participation\",status=\"429\"}[1m])) or (0 * sum(rate(http_server_requests_seconds_count{uri=~\"/api/campaigns.*/participation\"}[1m])))",
+          "legendFormat": "429 제한",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(http_server_requests_seconds_count{uri=~\"/api/campaigns.*/participation\",status=~\"5..\"}[1m])) or (0 * sum(rate(http_server_requests_seconds_count{uri=~\"/api/campaigns.*/participation\"}[1m])))",
+          "legendFormat": "5xx 오류",
+          "refId": "B"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "접수 → Kafka 발행 성공",
+      "description": "서버의 Redis 접수 시각 기준입니다. Redis Queue 대기와 Kafka 발행 확인까지 포함합니다. 직전 1분 히스토그램 추정치입니다.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6
+          }
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(participation_accept_to_publish_latency_seconds_bucket[1m])))",
+          "legendFormat": "p95",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(participation_accept_to_publish_latency_seconds_bucket[1m])))",
+          "legendFormat": "p99",
+          "refId": "B"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "접수 → DB 반영",
+      "description": "서버의 Redis 접수 시각부터 DB 저장 후 Consumer ACK 요청까지입니다. 직전 1분 히스토그램 추정치입니다.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6
+          }
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(participation_accept_to_db_latency_seconds_bucket[1m])))",
+          "legendFormat": "p95",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(participation_accept_to_db_latency_seconds_bucket[1m])))",
+          "legendFormat": "p99",
+          "refId": "B"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
       }
     },
     {
       "id": 7,
-      "title": "Redis Queue 캠페인별 적재량",
+      "title": "Redis Queue · 캠페인별 대기 건수",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
         "y": 24,
-        "w": 24,
+        "w": 12,
         "h": 8
       },
       "targets": [
@@ -326,11 +346,57 @@
           "displayMode": "table",
           "placement": "bottom"
         }
+      },
+      "description": "Bridge가 아직 가져가지 않은 이벤트 수입니다. 앱이 주기적으로 관측한 Gauge입니다."
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Kafka Consumer lag · 그룹 합계",
+      "description": "참여 Consumer 그룹에서 커밋 위치가 로그 끝을 따라잡지 못한 건수입니다.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6
+          }
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(kafka_consumergroup_lag{consumergroup=\"campaign-participation-group\"})",
+          "legendFormat": "전체 파티션",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
       }
     },
     {
-      "id": 8,
-      "title": "Consumer DB 처리 지연 (poll → DB 처리 종료, 전역 평균)",
+      "id": 13,
+      "title": "앱 프로세스 CPU 사용률",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
@@ -344,37 +410,57 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(consumer_pending_to_success_latency_seconds_sum[1m])) / sum(rate(consumer_pending_to_success_latency_seconds_count[1m]))",
-          "legendFormat": "DB 처리 지연"
+          "expr": "process_cpu_usage",
+          "legendFormat": "{{instance}} CPU"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
+          "unit": "percentunit",
           "color": {
             "mode": "palette-classic"
           },
           "custom": {
             "lineWidth": 2,
             "fillOpacity": 10
+          },
+          "min": 0,
+          "max": 1
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "description": "인스턴스별 JVM 프로세스 CPU 사용률입니다. 같은 시간대의 처리량·지연·적체와 함께 봅니다."
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "HikariCP · DB 연결 대기",
+      "description": "풀에서 연결을 빌리기 위해 기다리는 스레드 수입니다.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6
           }
         }
       },
       "options": {
         "tooltip": {
-          "mode": "single"
+          "mode": "multi"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
         }
-      }
-    },
-    {
-      "id": 9,
-      "title": "Kafka Consumer Group Lag",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 12,
-        "y": 32,
-        "w": 12,
-        "h": 8
       },
       "targets": [
         {
@@ -382,26 +468,16 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(kafka_consumergroup_lag{consumergroup=\"campaign-participation-group\"}) by (topic, partition)",
-          "legendFormat": "{{topic}} p{{partition}}"
+          "expr": "hikaricp_connections_pending",
+          "legendFormat": "{{instance}} · {{pool}}",
+          "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 10
-          }
-        }
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        }
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
       }
     },
     {
@@ -451,530 +527,654 @@
       }
     },
     {
-      "id": 11,
-      "title": "HikariCP 커넥션 풀 (pending/active/idle/max)",
-      "type": "timeseries",
+      "id": 25,
+      "type": "row",
+      "title": "Bridge 상세",
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 5,
+          "title": "Kafka 발행 성공 · 캠페인별",
+          "type": "timeseries",
+          "gridPos": {
+            "x": 0,
+            "y": 49,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum(rate(bridge_messages_published_total[1m])) by (campaignId)",
+              "legendFormat": "캠페인 {{campaignId}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi"
+            }
+          }
+        },
+        {
+          "id": 6,
+          "title": "Bridge 드레인 사이클 소요시간 (전역 평균)",
+          "type": "timeseries",
+          "gridPos": {
+            "x": 12,
+            "y": 49,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum(rate(bridge_drain_duration_seconds_sum[1m])) / sum(rate(bridge_drain_duration_seconds_count[1m]))",
+              "legendFormat": "평균 소요시간"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "options": {
+            "tooltip": {
+              "mode": "single"
+            }
+          }
+        },
+        {
+          "id": 17,
+          "title": "Bridge Redis 호출 지연 (앱별 평균)",
+          "type": "timeseries",
+          "gridPos": {
+            "x": 0,
+            "y": 57,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "1000 * sum by (instance, operation) (rate(bridge_redis_duration_seconds_sum[1m])) / sum by (instance, operation) (rate(bridge_redis_duration_seconds_count[1m]))",
+              "legendFormat": "{{instance}} {{operation}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms",
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "options": {
+            "tooltip": {
+              "mode": "single"
+            }
+          },
+          "description": "클라이언트 호출 시간. 연결/네트워크/직렬화/Redis 대기를 포함하며 Redis 서버 실행 시간만을 의미하지 않는다."
+        },
+        {
+          "id": 18,
+          "title": "Bridge Redis 호출 지연 (앱별 p95 추정)",
+          "type": "timeseries",
+          "gridPos": {
+            "x": 12,
+            "y": 57,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "1000 * histogram_quantile(0.95, sum by (instance, operation, le) (rate(bridge_redis_duration_seconds_bucket[1m])))",
+              "legendFormat": "{{instance}} {{operation}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms",
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "options": {
+            "tooltip": {
+              "mode": "single"
+            }
+          },
+          "description": "고정 SLO bucket 기반 추정값. 관측이 없으면 No data/NaN. 1초 초과 꼬리는 bucket 해상도 밖이다."
+        },
+        {
+          "id": 19,
+          "title": "Bridge Kafka send / 응답 지연 (앱별 평균)",
+          "type": "timeseries",
+          "gridPos": {
+            "x": 0,
+            "y": 65,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "1000 * sum by (instance) (rate(bridge_kafka_send_duration_seconds_sum[1m])) / sum by (instance) (rate(bridge_kafka_send_duration_seconds_count[1m]))",
+              "legendFormat": "{{instance}} send 호출"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "1000 * sum by (instance) (rate(bridge_kafka_confirm_duration_seconds_sum[1m])) / sum by (instance) (rate(bridge_kafka_confirm_duration_seconds_count[1m]))",
+              "legendFormat": "{{instance}} 성공·실패 응답"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms",
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "options": {
+            "tooltip": {
+              "mode": "single"
+            }
+          },
+          "description": "send는 동기 호출 대기, 응답은 send 시작부터 성공/실패 콜백까지다. 둘은 겹치는 구간이며 합산하지 않는다. Redis ACK나 DB 완료 시간이 아니다."
+        },
+        {
+          "id": 20,
+          "title": "Bridge claim 호출·이벤트 (/초)",
+          "type": "timeseries",
+          "gridPos": {
+            "x": 12,
+            "y": 65,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (instance, result) (rate(bridge_claim_calls_total[1m]))",
+              "legendFormat": "{{instance}} 호출 {{result}}"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (instance) (rate(bridge_claim_events_total[1m]))",
+              "legendFormat": "{{instance}} 이벤트"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "options": {
+            "tooltip": {
+              "mode": "single"
+            }
+          },
+          "description": "호출 claimed/empty는 Lua 호출 횟수, 이벤트는 실제로 in-flight로 옮긴 건수다. claim-batch-size=1이면 claimed 호출과 이벤트가 같다. empty는 빈 큐 또는 in-flight 상한이며 두 원인을 이 지표만으로 구분할 수 없다."
+        }
+      ],
       "gridPos": {
         "x": 0,
         "y": 48,
         "w": 24,
-        "h": 8
-      },
-      "targets": [
+        "h": 1
+      }
+    },
+    {
+      "id": 26,
+      "type": "row",
+      "title": "Consumer·DB 상세",
+      "collapsed": true,
+      "panels": [
         {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+          "id": 9,
+          "title": "Kafka Consumer lag · 파티션별",
+          "type": "timeseries",
+          "gridPos": {
+            "x": 0,
+            "y": 50,
+            "w": 12,
+            "h": 8
           },
-          "expr": "hikaricp_connections_pending",
-          "legendFormat": "{{instance}} pending"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum(kafka_consumergroup_lag{consumergroup=\"campaign-participation-group\"}) by (topic, partition)",
+              "legendFormat": "{{topic}} p{{partition}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
           },
-          "expr": "hikaricp_connections_active",
-          "legendFormat": "{{instance}} active"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "hikaricp_connections_idle",
-          "legendFormat": "{{instance}} idle"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "hikaricp_connections_max",
-          "legendFormat": "{{instance}} max"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 10
+          "options": {
+            "tooltip": {
+              "mode": "multi"
+            }
           }
         },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/.* pending$/"
+        {
+          "id": 14,
+          "title": "Consumer 후단 처리량 (건/초)",
+          "type": "timeseries",
+          "gridPos": {
+            "x": 12,
+            "y": 50,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum(rate(consumer_kafka_records_polled_total[1m]))",
+              "legendFormat": "Kafka poll"
             },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "red"
-                }
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
               },
-              {
-                "id": "custom.lineWidth",
-                "value": 3
+              "expr": "sum(rate(consumer_events_parsed_total[1m]))",
+              "legendFormat": "Parsed events"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum(rate(consumer_db_committed_total[1m]))",
+              "legendFormat": "DB committed"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10
               }
-            ]
+            }
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi"
+            },
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom"
+            }
           }
-        ]
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
         },
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom"
-        }
-      }
-    },
-    {
-      "id": 12,
-      "title": "HikariCP 활성율 (active/max) — 0.95+ 병목",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 56,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
         {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+          "id": 8,
+          "title": "Consumer DB 처리 지연 (poll → DB 처리 종료, 전역 평균)",
+          "type": "timeseries",
+          "gridPos": {
+            "x": 0,
+            "y": 58,
+            "w": 12,
+            "h": 8
           },
-          "expr": "hikaricp_connections_active / hikaricp_connections_max",
-          "legendFormat": "{{instance}} 활성율"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "color": {
-            "mode": "thresholds"
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 15
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
               },
-              {
-                "color": "yellow",
-                "value": 0.7
+              "expr": "sum(rate(consumer_pending_to_success_latency_seconds_sum[1m])) / sum(rate(consumer_pending_to_success_latency_seconds_count[1m]))",
+              "legendFormat": "DB 처리 지연"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "color": {
+                "mode": "palette-classic"
               },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "options": {
+            "tooltip": {
+              "mode": "single"
+            }
+          }
+        },
+        {
+          "id": 15,
+          "title": "Consumer DB 일시 실패율 (건/초)",
+          "type": "timeseries",
+          "gridPos": {
+            "x": 12,
+            "y": 58,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum(rate(consumer_db_transient_failures_total[1m])) or vector(0)",
+              "legendFormat": "transient failures"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "color": {
+                "mode": "thresholds"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 15
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.1
+                  }
+                ]
+              }
+            }
+          },
+          "options": {
+            "tooltip": {
+              "mode": "single"
+            }
+          }
+        },
+        {
+          "id": 11,
+          "title": "HikariCP 커넥션 풀 (pending/active/idle/max)",
+          "type": "timeseries",
+          "gridPos": {
+            "x": 0,
+            "y": 66,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "hikaricp_connections_pending",
+              "legendFormat": "{{instance}} pending"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "hikaricp_connections_active",
+              "legendFormat": "{{instance}} active"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "hikaricp_connections_idle",
+              "legendFormat": "{{instance}} idle"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "hikaricp_connections_max",
+              "legendFormat": "{{instance}} max"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            },
+            "overrides": [
               {
-                "color": "red",
-                "value": 0.95
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/.* pending$/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  },
+                  {
+                    "id": "custom.lineWidth",
+                    "value": 3
+                  }
+                ]
               }
             ]
           },
-          "min": 0,
-          "max": 1
-        }
-      },
-      "options": {
-        "tooltip": {
-          "mode": "single"
-        }
-      }
-    },
-    {
-      "id": 13,
-      "title": "CPU 사용률 — 0.85+ 앱 병목",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 12,
-        "y": 56,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
+          "options": {
+            "tooltip": {
+              "mode": "multi"
+            },
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom"
+            }
+          }
+        },
         {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+          "id": 12,
+          "title": "HikariCP 연결 사용 비율 · active/max",
+          "type": "timeseries",
+          "gridPos": {
+            "x": 12,
+            "y": 66,
+            "w": 12,
+            "h": 8
           },
-          "expr": "process_cpu_usage",
-          "legendFormat": "{{instance}} CPU"
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "hikaricp_connections_active / hikaricp_connections_max",
+              "legendFormat": "{{instance}} 활성율"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "color": {
+                "mode": "thresholds"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 15
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "yellow",
+                    "value": 0.7
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.95
+                  }
+                ]
+              },
+              "min": 0,
+              "max": 1
+            }
+          },
+          "options": {
+            "tooltip": {
+              "mode": "single"
+            }
+          }
+        },
+        {
+          "id": 16,
+          "title": "Consumer DB commit batch size (전역 가중 평균)",
+          "type": "timeseries",
+          "gridPos": {
+            "x": 0,
+            "y": 74,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum(rate(consumer_db_commit_batch_size_sum[1m])) / sum(rate(consumer_db_commit_batch_size_count[1m]))",
+              "legendFormat": "avg batch size"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "options": {
+            "tooltip": {
+              "mode": "single"
+            }
+          }
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "color": {
-            "mode": "thresholds"
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 10
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 0.7
-              },
-              {
-                "color": "red",
-                "value": 0.85
-              }
-            ]
-          },
-          "min": 0,
-          "max": 1
-        }
-      },
-      "options": {
-        "tooltip": {
-          "mode": "single"
-        }
-      }
-    },
-    {
-      "id": 14,
-      "title": "Consumer 후단 처리량 (건/초)",
-      "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 64,
+        "y": 49,
         "w": 24,
-        "h": 8
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(rate(consumer_kafka_records_polled_total[1m]))",
-          "legendFormat": "Kafka poll"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(rate(consumer_events_parsed_total[1m]))",
-          "legendFormat": "Parsed events"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(rate(consumer_db_committed_total[1m]))",
-          "legendFormat": "DB committed"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 10
-          }
-        }
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom"
-        }
+        "h": 1
       }
-    },
-    {
-      "id": 15,
-      "title": "Consumer DB 일시 실패율 (건/초)",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 72,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(rate(consumer_db_transient_failures_total[1m])) or vector(0)",
-          "legendFormat": "transient failures"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "color": {
-            "mode": "thresholds"
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 15
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 0.1
-              }
-            ]
-          }
-        }
-      },
-      "options": {
-        "tooltip": {
-          "mode": "single"
-        }
-      }
-    },
-    {
-      "id": 16,
-      "title": "Consumer DB commit batch size (전역 가중 평균)",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 12,
-        "y": 72,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(rate(consumer_db_commit_batch_size_sum[1m])) / sum(rate(consumer_db_commit_batch_size_count[1m]))",
-          "legendFormat": "avg batch size"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 10
-          }
-        }
-      },
-      "options": {
-        "tooltip": {
-          "mode": "single"
-        }
-      }
-    },
-    {
-      "id": 17,
-      "title": "Bridge Redis 호출 지연 (앱별 평균)",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 80,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "1000 * sum by (instance, operation) (rate(bridge_redis_duration_seconds_sum[1m])) / sum by (instance, operation) (rate(bridge_redis_duration_seconds_count[1m]))",
-          "legendFormat": "{{instance}} {{operation}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 10
-          }
-        }
-      },
-      "options": {
-        "tooltip": {
-          "mode": "single"
-        }
-      },
-      "description": "클라이언트 호출 시간. 연결/네트워크/직렬화/Redis 대기를 포함하며 Redis 서버 실행 시간만을 의미하지 않는다."
-    },
-    {
-      "id": 18,
-      "title": "Bridge Redis 호출 지연 (앱별 p95 추정)",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 12,
-        "y": 80,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "1000 * histogram_quantile(0.95, sum by (instance, operation, le) (rate(bridge_redis_duration_seconds_bucket[1m])))",
-          "legendFormat": "{{instance}} {{operation}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 10
-          }
-        }
-      },
-      "options": {
-        "tooltip": {
-          "mode": "single"
-        }
-      },
-      "description": "고정 SLO bucket 기반 추정값. 관측이 없으면 No data/NaN. 1초 초과 꼬리는 bucket 해상도 밖이다."
-    },
-    {
-      "id": 19,
-      "title": "Bridge Kafka send / 응답 지연 (앱별 평균)",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 88,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "1000 * sum by (instance) (rate(bridge_kafka_send_duration_seconds_sum[1m])) / sum by (instance) (rate(bridge_kafka_send_duration_seconds_count[1m]))",
-          "legendFormat": "{{instance}} send 호출"
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "1000 * sum by (instance) (rate(bridge_kafka_confirm_duration_seconds_sum[1m])) / sum by (instance) (rate(bridge_kafka_confirm_duration_seconds_count[1m]))",
-          "legendFormat": "{{instance}} 성공·실패 응답"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 10
-          }
-        }
-      },
-      "options": {
-        "tooltip": {
-          "mode": "single"
-        }
-      },
-      "description": "send는 동기 호출 대기, 응답은 send 시작부터 성공/실패 콜백까지다. 둘은 겹치는 구간이며 합산하지 않는다. Redis ACK나 DB 완료 시간이 아니다."
-    },
-    {
-      "id": 20,
-      "title": "Bridge claim 호출·이벤트 (/초)",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 12,
-        "y": 88,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (instance, result) (rate(bridge_claim_calls_total[1m]))",
-          "legendFormat": "{{instance}} 호출 {{result}}"
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (instance) (rate(bridge_claim_events_total[1m]))",
-          "legendFormat": "{{instance}} 이벤트"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 10
-          }
-        }
-      },
-      "options": {
-        "tooltip": {
-          "mode": "single"
-        }
-      },
-      "description": "호출 claimed/empty는 Lua 호출 횟수, 이벤트는 실제로 in-flight로 옮긴 건수다. claim-batch-size=1이면 claimed 호출과 이벤트가 같다. empty는 빈 큐 또는 in-flight 상한이며 두 원인을 이 지표만으로 구분할 수 없다."
     }
-  ]
+  ],
+  "graphTooltip": 1
 }
